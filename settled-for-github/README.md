@@ -16,15 +16,14 @@ Built for **BuildGood**, the Ramadan buildathon (Social Good track).
 
 ## What it does
 
-0. **What applies to me?** — 4 quick questions on Start; steps that don't apply are hidden.
-1. **60-second estimate** — three questions, an instant rough number.
-2. **Zakat** — cash, gold (karat + grams, no jeweller needed), silver, shares, retirement, crypto, debts. Gold vs silver nisab shown side by side in today's prices. Where scholars differ, you see the options and choose; "Not sure" uses the cautious option.
-3. **Zakat al-Fitr** — tap + for each person, with a countdown to the expected Eid date (editable).
-4. **Missed fasts** — tell it *why* you missed each fast; it says whether to make it up, pay Fidya, or do Kaffarah, by school of thought. Counters track make-up fasts and Kaffarah fasting days.
-5. **Ledger** — log payments made anywhere. Zakat logged to non-eligible recipients is moved to sadaqah. Progress bar per obligation.
-6. **Pay the rest** — Zakat and Zakat al-Fitr go only to Zakat-verified LaunchGood campaigns; Fidya and Kaffarah to feeding campaigns. Each campaign shows its own currency.
-7. **Giving Plan** — type what you care about ("orphans and food, mostly Sudan and Gaza") or tap chips. Settled splits what's left across 1–5 live LaunchGood campaigns with a plain reason for each (cause, place, close to goal, emergency), lets you adjust with sliders or swap a campaign, and can spread it over the last nights of Ramadan (odd nights ×2). "Mark as given" logs it in the ledger.
-8. **Settled ✓** — share that you're done, with no amounts.
+One guided flow, six steps. A progress bar shows where you are, and the bar at the bottom always shows the number that matters on that step.
+
+1. **Start**: three quick questions (savings? missed fasts? how many people?) and your school of thought. Steps that don't apply are hidden.
+2. **What I owe**: Zakat (cash, gold by karat and grams, silver, shares, retirement, crypto, debts; gold vs silver nisab side by side), Zakat al-Fitr per person with a countdown to Eid, and missed fasts. For each group of missed fasts you say *why*, and Settled says right there whether to make them up, pay Fidya or do Kaffarah, with the amount.
+3. **Already given**: log what you gave anywhere. Zakat to someone who can't receive Zakat is counted as sadaqah. A card shows what's left to give.
+4. **Giving cart**: tap **Suggest campaigns** (type what you care about or tap causes and places) and Settled fills the cart with live LaunchGood campaigns, saying what each gift counts as. You can change the type or amount, remove anything, or browse and add your own. Zakat and Fitr go only to Zakat-verified campaigns; Fidya and Kaffarah to food and water campaigns.
+5. **When to give**: spread over the last 10 nights (odd nights get double), or all at once. Each night has Give links, a "Mark as given" button and an undo. **Add reminders to my calendar** downloads one reminder per night.
+6. **Done**: a summary of owed, given and still to give, and "Your Ramadan dues are settled" with a share message (no amounts) once everything is given.
 
 Private by default: everything stays in the browser (localStorage). No account.
 
@@ -69,12 +68,13 @@ Settled is a helper, not a fatwa. Complex cases should be checked with a scholar
 
 ```
 server.js            tiny Node server + /api/campaigns proxy
-lg-adapter.js        LaunchGood API adapter (sample fallback)
+lg-adapter.js        LaunchGood API adapter
 public/index.html    the app
 public/app.js        UI logic
 public/rules.js      calculation engine (pure functions)
-public/planner.js    Giving Plan engine (pure functions)
-public/styles.css    styles
+public/planner.js    campaign suggestions and night schedule (pure functions)
+public/styles.css    styles (follows DESIGN.md)
+DESIGN.md            colours, type, components and voice
 public/sample-campaigns.json
 test/rules.test.js   engine tests
 test/adapter.test.js API adapter tests (fake API)

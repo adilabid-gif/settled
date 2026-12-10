@@ -119,6 +119,19 @@ function fakeFetch(routes) {
   const fq2 = new URLSearchParams(A.buildQuery('fidya', '', { sort: null, categories: ['orphans'] }));
   assert.strictEqual(fq2.get('categories'), 'food-water'); assert.strictEqual(fq2.get('sort'), null);
 
+  // browse: one page, filters passed through, hasMore from meta
+  A._reset(); calls = [];
+  fakeFetch((url) => url.endsWith('/oauth/token')
+    ? { status: 200, body: { access_token: 'tok', expires_in: 900 } }
+    : { status: 200, body: { data: [camp(), camp({ id: 5, zakatVerified: false })], meta: { hasMore: true } } });
+  r = await A.browseCampaigns({ q: 'water', zakatOnly: true, countries: ['SD'], offset: 24 });
+  assert.strictEqual(r.source, 'launchgood'); assert.strictEqual(r.hasMore, true);
+  assert.deepStrictEqual(r.campaigns.map((c) => c.id), ['1']);
+  const bq = new URLSearchParams(calls.find((c) => c.url.includes('/campaigns?')).url.split('?')[1]);
+  assert.strictEqual(bq.get('q'), 'water'); assert.strictEqual(bq.get('offset'), '24'); assert.strictEqual(bq.get('countries'), 'SD');
+  // fitr: Zakat-verified, no category restriction
+  assert.strictEqual(new URLSearchParams(A.buildQuery('fitr')).get('categories'), null);
+
   // no keys -> sample, no network
   delete process.env.LG_CLIENT_ID; A._reset(); calls = [];
   r = await A.searchCampaigns('zakat');

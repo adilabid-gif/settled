@@ -1,34 +1,69 @@
-# Demo video script — under 4 minutes
+# Settled: demo video script (under 4 minutes)
 
-**Judges score: Useful · Works · Clear · Creative · "How much good does it do?"**
-Show it working end to end with one person's story. Record at 1280×800, browser zoom 110%.
+Judges score **Useful, Works, Clear, Creative**, and the Social Good question: *how much good does it do?*
+Tell one person's story from start to finish on the live app. Record at 1280×800 with browser zoom at 110%.
 
-## 0:00–0:25 — The problem (talk over the Start page)
-"Every Ramadan, millions of Muslims ask: what do I actually owe? Zakat, Zakat al-Fitr, and for anyone who missed fasts, Fidya or Kaffarah. One in four of us aren't confident we get Zakat right. And the hard cases — gold jewellery, a 401(k), a fast you broke — have more than one answer, which most calculators hide."
+**Before you record**
+- Open the live site 2 minutes early. The free server sleeps and takes about a minute to wake.
+- Click **Clear my data** (footer) for a fresh start.
+- On Start, set school of thought to **Hanafi**. The defaults are now gold $120.11/g and silver $1.43/g (spot prices, 10 Dec 2026), Fitr $10 and Fidya $15 (Fiqh Council of North America, 2026). If you update the gold price on recording day, Aisha's Zakat changes too. See "Numbers" at the bottom.
+- If the cart shows **"Medical Care for Palestinian Refugees"**, tap its ✕. Its link has "test" in it.
 
-## 0:25–0:45 — 60-second estimate
-Type 12,000 savings, 4 people. "In three questions, a rough answer. But let's do it properly."
+---
 
-## 0:45–1:50 — Meet Aisha (Zakat)
-"Aisha has $12,000 in the bank, a 40-gram 18-karat necklace she wears, a $20,000 401(k), and $1,500 of bills due."
-- Point at the nisab cards: "Gold prices nearly doubled — the gold nisab is now over ten times the silver one. Settled shows both."
-- Add the necklace: "No jeweller needed — weight and karat."
-- Show the jewellery note: "Hanafi scholars count worn jewellery; the other schools don't. Aisha sees both and chooses."
-- Retirement options: "Three positions, in plain words."
-- Result panel: "$735.50."
+## 0:00–0:20 · The problem (on the Start page)
+- "Every Ramadan, millions of Muslims ask the same thing: what do I actually owe? Zakat, Zakat al-Fitr, and for anyone who missed fasts, Fidya or Kaffarah."
+- "In one UK survey, about 1 in 4 Muslims weren't confident they get Zakat right. And the hard cases have more than one scholarly answer."
 
-## 1:50–2:05 — Zakat al-Fitr
-Tap + to 4 people. "Done."
+## 0:20–0:35 · Start
+- Answer **Yes / Yes**, set **4** people, school **Hanafi**, tap **Continue**. "Three questions, and Settled only shows what Aisha needs. The steps along the top show where she is."
 
-## 2:05–2:50 — Missed fasts (the 'wow' moment)
-- Add 6 days, reason "period" → "Make these up. No payment — Fidya doesn't replace a fast you can still make up."
-- Add 1 day, reason "broke it on purpose by eating" → "This is Kaffarah — fasting 60 days in a row. Feeding 60 people, about $900, is only if you can't fast. That's sixty times Fidya. Getting the reason right matters."
+## 0:35–1:25 · What I owe: Zakat
+- "Aisha has $12,000 in the bank, an 18-karat necklace she wears, a $20,000 401(k), and $1,500 of bills due."
+- Type $12,000 cash. Tap **+ Add a gold item**: 40 g, 18k, "I wear it" ticked. "No jeweller needed: just the weight and the karat."
+- Point at the jewellery note: "She follows the Hanafi school, which counts worn jewellery. If she picked another school, Settled would say so."
+- Retirement $20,000, "What I could take out today", 30%. Debts due now $1,500.
+- Result: "**$702.58**, with the working shown underneath."
 
-## 2:50–3:35 — Ledger and pay
-- "In February Aisha sent $300 to her aunt in Lahore." Log it as Zakat, tick eligible. Progress bar moves.
-- "If she'd ticked nothing, Settled would count it as sadaqah — Zakat has rules about who receives it."
-- Scroll to "Pay the rest on LaunchGood": "Zakat only goes to Zakat-verified campaigns; Fidya and Kaffarah to feeding campaigns — straight from the LaunchGood API."
-- Log the rest → "Your Ramadan dues are settled ✓" → Share (no amounts).
+## 1:25–1:40 · Zakat al-Fitr
+- Same screen: "Four people, $40. And a countdown, because Fitr must be given before the Eid prayer."
 
-## 3:35–3:55 — Close
-"Private by default, nothing leaves your phone. Settled: know what you owe, pay it, be done."
+## 1:40–2:15 · Missed fasts (the "wow" moment)
+- Add **6** days, reason "Illness I recovered from, travel, period...": "Make these up. No payment. Fidya doesn't replace a fast you can still make up."
+- Add **1** day, "I broke a fast on purpose by eating or drinking": "That's Kaffarah: fasting 60 days in a row. Feeding 60 people is only if she can't fast. Tick that box and it's $900, so getting the reason right matters." Untick it again.
+- The bottom bar shows **You owe $742.58**. Tap **Continue**.
+
+## 2:15–2:35 · Already given
+- "In February, Aisha sent $300 to her aunt in Lahore." Type Zakat, $300, "Family or someone I know", tick "They can receive Zakat", **Add**.
+- "If she hadn't ticked it, Settled would count it as sadaqah." The card shows **$402.58** of Zakat and **$40** of Fitr left: **$442.58**.
+
+## 2:35–3:20 · Giving cart
+- Tap **Orphans**, **Food and water**, **Sudan**, **Palestine**, then **Suggest campaigns**.
+- "These are live campaigns from LaunchGood. Settled suggests what each gift counts as. Zakat only goes to Zakat-verified campaigns." Point at a reason line: "Every pick says why, like 'your gift can finish it'."
+- Change one amount or type: "She decides." Optionally search a campaign in **Browse** and add it.
+- The cart covers all of it: **$442.58**. Tap **Continue**.
+
+## 3:20–3:50 · When to give, then done
+- "Spread over the last 10 nights. Odd nights get double, for Laylat al-Qadr." Point at night 21 and its **Give** buttons.
+- Tap **Add reminders to my calendar**: "A reminder each night."
+- Tap **Mark night 21 as given**, then show **Done**: owed, given, still to give. "When every night is marked, it says: your Ramadan dues are settled, and she can share that, with no amounts."
+
+## 3:50–4:00 · Close
+- "Her numbers stay on her device. No account. Settled: know what you owe, pay it, be done."
+
+---
+
+## Numbers (checked)
+- Necklace: 40 g × 18/24 = 30 g of pure gold × gold price. At $120.11/g that's $3,603.30.
+- 401(k): $20,000 × 70% = $14,000.
+- Zakat = 2.5% × ($12,000 + necklace + $14,000 − $1,500) = 2.5% × ($24,500 + 30 × gold price).
+  At $120.11/g: 2.5% × $28,103.30 = **$702.58**. At any other price, use the formula, or read the number from the app.
+- After the $300 to her aunt: $702.58 − $300 = **$402.58** of Zakat, plus 4 × $10 = $40 of Fitr = **$442.58**.
+- Nisab today: silver 612.36 g × $1.43 = $875.67; gold 85 g × $120.11 = $10,209.35.
+- Kaffarah if she couldn't fast: 60 × Fidya per day (60 × $15 = $900).
+- You owe on the bottom bar: $702.58 + $40 = $742.58 (Kaffarah not ticked, the 6 days are make-ups).
+
+## Don't say
+- "First" or "only". Say "brings together".
+- Exact gold or silver prices, unless you set them that morning.
+- That every campaign is in dollars. Some raise in pounds.

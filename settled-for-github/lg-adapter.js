@@ -29,7 +29,7 @@ const SHOW = 6;
 // Fidya and Kaffarah: feeding campaigns (category food-water). Sadaqah: anything.
 const MATCH = {
   zakat: { zakatVerified: true, categories: [], sort: 'almost_funded' },
-  fitr: { zakatVerified: true, categories: ['food-water'], sort: 'almost_funded' },
+  fitr: { zakatVerified: true, categories: [], sort: 'almost_funded' },
   fidya: { zakatVerified: false, categories: ['food-water'], sort: 'almost_funded' },
   kaffarah: { zakatVerified: false, categories: ['food-water'], sort: 'almost_funded' },
   sadaqah: { zakatVerified: false, categories: [], sort: 'almost_funded' },
@@ -219,6 +219,7 @@ async function fetchList(type, query) {
     let list = raw.map(normalize).filter((c) => stillOpen(c));
     // Belt and braces: never show a non-verified campaign for Zakat or Zakat al-Fitr.
     if (MATCH[type].zakatVerified) list = list.filter((c) => c.zakatVerified);
+    list.hasMore = Boolean(body && body.meta && body.meta.hasMore);
     cache.set(query, { at: Date.now(), list });
     lastError = null;
     return list;
@@ -265,6 +266,31 @@ async function searchPool(type, prefs) {
   return { source: 'launchgood', campaigns };
 }
 
+/**
+ * Browse: one page of live campaigns for the cart's search.
+ * opts: { q, categories: [...], countries: [...], zakatOnly, offset }
+ */
+async function browseCampaigns(opts) {
+  const o = opts || {};
+  if (!configured()) return { source: 'unavailable', campaigns: [], hasMore: false };
+  const params = new URLSearchParams();
+  if (o.zakatOnly) params.set('zakatVerified', 'true');
+  const cats = (o.categories || []).filter((c) => CATEGORY_ENUM.includes(c)).slice(0, 5);
+  if (cats.length) params.set('categories', cats.join(','));
+  const countries = (o.countries || []).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 5);
+  if (countries.length) params.set('countries', countries.join(','));
+  if (o.q) params.set('q', String(o.q).slice(0, 120));
+  if (!o.q) params.set('sort', 'almost_funded');
+  params.set('limit', '24');
+  params.set('offset', String(Math.max(0, Math.min(9000, Math.floor(Number(o.offset) || 0)))));
+  try {
+    const list = await fetchList(o.zakatOnly ? 'zakat' : 'sadaqah', params.toString());
+    return { source: 'launchgood', campaigns: list.slice(), hasMore: Boolean(list.hasMore) };
+  } catch (e) {
+    return { source: 'unavailable', campaigns: [], hasMore: false };
+  }
+}
+
 async function callCampaigns(query) {
   const access = await getToken();
   return fetch(`${apiBase()}/campaigns?${query}`, {
@@ -281,4 +307,4 @@ function _reset() {
   lastError = null;
 }
 
-module.exports = { searchCampaigns, searchPool, configured, status, normalize, buildQuery, money, safeUrl, stillOpen, _reset };
+module.exports = { searchCampaigns, searchPool, browseCampaigns, configured, status, normalize, buildQuery, money, safeUrl, stillOpen, _reset };

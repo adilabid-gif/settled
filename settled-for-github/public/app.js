@@ -1,4 +1,5 @@
-/* Settled — front end. Vanilla JS, no build step. State is kept only in this browser. */
+/* Settled — front end. One guided flow: Start → What I owe → Already given → Giving cart → When to give → Done.
+ * Vanilla JS, no build step. Everything the person enters stays in this browser (localStorage). */
 (function () {
   const R = window.SettledRules;
   const P = window.SettledPlanner;
@@ -10,41 +11,55 @@
     const n = parseFloat(String(v == null ? '' : v).replace(/,/g, ''));
     return Number.isFinite(n) && n > 0 ? n : 0;
   };
+  const r2 = (n) => Math.round(n * 100) / 100;
 
-  const STORE_KEY = 'settled.v1';
-  const TYPE_LABEL = { zakat: 'Zakat', fitr: 'Zakat al-Fitr', fidya: 'Fidya', kaffarah: 'Kaffarah', sadaqah: 'Sadaqah' };
-
+  const STORE_KEY = 'settled.v2';
+  const SETTINGS_VERSION = '2026-12-10';
+  const TYPES = ['zakat', 'fitr', 'fidya', 'kaffarah'];
+  const LABEL = { zakat: 'Zakat', fitr: 'Zakat al-Fitr', fidya: 'Fidya', kaffarah: 'Kaffarah', sadaqah: 'Sadaqah' };
+  const STEPS = ['start', 'owe', 'given', 'cart', 'schedule', 'done'];
+  const SETTINGS = {
+    school: 'unsure', goldPerGram: '120.11', silverPerGram: '1.43', fitrPerPerson: '10', fidyaPerDay: '15',
+    nisabBasis: 'silver', ramadanStart: '2027-02-08', eidDate: '2027-03-10',
+  };
   const DEFAULTS = {
-    settings: { school: 'unsure', goldPerGram: '164', silverPerGram: '2.00', fitrPerPerson: '15', fidyaPerDay: '15', nisabBasis: 'silver', eidDate: '2027-03-10' },
-    applies: { wealth: '', gold: '', fasts: '' },
-    quick: { savings: '', extras: '', people: '' },
+    settings: Object.assign({}, SETTINGS),
+    settingsVersion: SETTINGS_VERSION,
+    touched: {},
+    applies: { wealth: '', fasts: '' },
     zakat: {
       cash: '', owedToYou: '', crypto: '', businessStock: '', silverGrams: '', shares: '', sharesMethod: 'full',
-      retirement: '', retirementPenaltyPct: '30', retirementMethod: 'accessible', debtsDueNow: '', hawl: 'yes',
+      retirement: '', retirementPenaltyPct: '30', retirementMethod: 'accessible', debtsDueNow: '', hawlNotYet: false,
       jewelleryRule: 'school', goldItems: [],
     },
     fitr: { people: 1 },
     fasts: { groups: [], cannotFast60: false, madeUp: 0, kaffarahDone: 0 },
     payments: [],
-    plan: { text: '', causes: [], countries: [], timing: 'now', built: {} },
+    cart: [],
+    prefs: { text: '', causes: [], countries: [] },
+    schedule: { mode: 'nights' },
   };
 
   // ---------- state ----------
   let state = load();
   function load() {
+    let s = clone(DEFAULTS);
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      if (raw) return deepMerge(clone(DEFAULTS), JSON.parse(raw));
+      if (raw) s = deepMerge(s, JSON.parse(raw));
     } catch (e) { /* storage unavailable: run in memory */ }
-    return clone(DEFAULTS);
+    // New default prices and amounts reach people who haven't changed them themselves.
+    if (s.settingsVersion !== SETTINGS_VERSION) {
+      Object.keys(SETTINGS).forEach((k) => { if (!s.touched[k]) s.settings[k] = SETTINGS[k]; });
+      s.settingsVersion = SETTINGS_VERSION;
+    }
+    return s;
   }
-  function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
-  }
+  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function deepMerge(a, b) {
     Object.keys(b || {}).forEach((k) => {
-      if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') deepMerge(a[k], b[k]);
+      if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) deepMerge(a[k], b[k]);
       else a[k] = b[k];
     });
     return a;
@@ -53,547 +68,359 @@
   function setPath(path, value) {
     const keys = path.split('.');
     const last = keys.pop();
-    const target = keys.reduce((o, k) => (o[k] = o[k] || {}), state);
-    target[last] = value;
+    keys.reduce((o, k) => (o[k] = o[k] || {}), state)[last] = value;
+    if (keys[0] === 'settings') state.touched[last] = true;
   }
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  // ---------- computed ----------
-  function prices() { return { goldPerGram: state.settings.goldPerGram, silverPerGram: state.settings.silverPerGram }; }
-
+  // ---------- numbers ----------
+  const prices = () => ({ goldPerGram: state.settings.goldPerGram, silverPerGram: state.settings.silverPerGram });
   function zakatResult() {
     const z = state.zakat;
     return R.calculateZakat({
-      prices: prices(),
-      school: state.settings.school,
-      nisabBasis: state.settings.nisabBasis,
+      prices: prices(), school: state.settings.school, nisabBasis: state.settings.nisabBasis,
       cash: z.cash, owedToYou: z.owedToYou, crypto: z.crypto, businessStock: z.businessStock,
       goldItems: z.goldItems, silverGrams: z.silverGrams, jewelleryRule: z.jewelleryRule,
       shares: z.shares, sharesMethod: z.sharesMethod,
       retirement: z.retirement, retirementPenaltyPct: z.retirementPenaltyPct, retirementMethod: z.retirementMethod,
-      debtsDueNow: z.debtsDueNow, hawlComplete: z.hawl !== 'no',
+      debtsDueNow: z.debtsDueNow, hawlComplete: !z.hawlNotYet,
     });
   }
-  function fitrResult() { return R.calculateFitr(state.fitr.people, state.settings.fitrPerPerson); }
-  function fastsResult() { return R.calculateFasts(state.fasts.groups, state.settings.school, state.settings.fidyaPerDay); }
-
+  const fitrResult = () => R.calculateFitr(state.fitr.people, state.settings.fitrPerPerson);
+  const fastsResult = () => R.calculateFasts(state.fasts.groups, state.settings.school, state.settings.fidyaPerDay);
   function owed() {
     const f = fastsResult();
+    const fasts = state.applies.fasts !== 'no';
     return {
-      zakat: zakatResult().due,
+      zakat: state.applies.wealth !== 'no' ? zakatResult().due : 0,
       fitr: fitrResult().due,
-      fidya: f.fidya,
-      // Kaffarah only becomes a money obligation if the person can't fast 60 days.
-      kaffarah: state.fasts.cannotFast60 ? f.kaffarah : 0,
+      fidya: fasts ? f.fidya : 0,
+      kaffarah: fasts && state.fasts.cannotFast60 ? f.kaffarah : 0,
     };
   }
+  // scheduled: payments made from the schedule. Cart coverage is measured against what was left before them.
+  function paid(includeScheduled) {
+    const out = { zakat: 0, fitr: 0, fidya: 0, kaffarah: 0, sadaqah: 0 };
+    state.payments.forEach((p) => {
+      if (!includeScheduled && p.scheduled) return;
+      out[out.hasOwnProperty(p.type) ? p.type : 'sadaqah'] += num(p.amount);
+    });
+    return out;
+  }
+  function leftBy(includeScheduled) {
+    const o = owed();
+    const p = paid(includeScheduled);
+    const out = {};
+    TYPES.forEach((t) => { out[t] = r2(Math.max(0, o[t] - p[t])); });
+    return out;
+  }
+  function cartBy() {
+    const out = { zakat: 0, fitr: 0, fidya: 0, kaffarah: 0, sadaqah: 0 };
+    state.cart.forEach((i) => { out[i.type] = r2((out[i.type] || 0) + num(i.amount)); });
+    return out;
+  }
+  function uncovered(t) { return r2(Math.max(0, leftBy(false)[t] - cartBy()[t])); }
+  const sum = (o) => r2(TYPES.reduce((s, t) => s + (o[t] || 0), 0));
 
   // ---------- routing ----------
-  const VIEWS = ['start', 'zakat', 'fitr', 'fasts', 'ledger', 'plan'];
+  function current() { const v = (location.hash || '#start').slice(1); return STEPS.includes(v) ? v : 'start'; }
   function route() {
-    const v = (location.hash || '#start').slice(1);
-    const view = VIEWS.includes(v) ? v : 'start';
+    const view = current();
+    const idx = STEPS.indexOf(view);
     $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${view}`));
-    $$('.steps a').forEach((a) => a.classList.toggle('active', a.dataset.step === view));
-    document.body.dataset.view = view;
-    if (view === 'ledger') renderPayRest();
-    if (view === 'plan') renderPlan();
+    $$('.progress a').forEach((a) => {
+      const i = STEPS.indexOf(a.dataset.step);
+      a.classList.toggle('active', i === idx);
+      a.classList.toggle('done', i < idx);
+      if (i === idx) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');
+    });
+    if (view === 'start') renderStart();
+    if (view === 'owe') renderOwe(true);
+    if (view === 'given') renderGiven();
+    if (view === 'cart') renderCart(true);
+    if (view === 'schedule') renderSchedule();
+    if (view === 'done') renderDone();
+    renderBar();
     window.scrollTo(0, 0);
   }
+  function go(step) { location.hash = '#' + step; }
 
-  // ---------- bind inputs ----------
-  function hydrateInputs() {
-    $$('[data-path]').forEach((el) => {
-      const v = getPath(el.dataset.path);
-      if (el.type === 'radio') el.checked = String(v) === el.value;
-      else if (el.type === 'checkbox') el.checked = Boolean(v);
-      else if (v !== undefined && document.activeElement !== el) el.value = v;
-    });
+  function renderBar() {
+    const view = current();
+    const idx = STEPS.indexOf(view);
+    $('#bar-back').style.visibility = idx === 0 ? 'hidden' : 'visible';
+    const next = $('#bar-next');
+    next.hidden = view === 'done';
+    next.textContent = view === 'schedule' ? 'Finish' : 'Continue';
+    const o = owed();
+    const left = leftBy(true);
+    let mid = '';
+    if (view === 'owe') mid = `You owe<b>${fmt(sum(o))}</b>`;
+    if (view === 'given' || view === 'done') mid = `Left to give<b>${fmt(sum(left))}</b>`;
+    if (view === 'cart') { const c = cartBy(); mid = `In your cart<b>${fmt(r2(sum(c) + c.sadaqah))}</b>`; }
+    if (view === 'schedule') mid = `Left to give<b>${fmt(sum(left))}</b>`;
+    $('#bar-mid').innerHTML = mid;
   }
 
+  // ---------- events ----------
   document.addEventListener('input', (e) => {
     const el = e.target;
-    if (el.dataset && el.dataset.slider !== undefined) {
-      const [type, idx] = el.dataset.slider.split(':');
-      const plan = state.plan.built[type];
-      if (!plan) return;
-      state.plan.built[type] = Object.assign(P.rebalance(plan, Number(idx), Number(el.value)), { builtFor: plan.builtFor });
-      save(); renderPlanCards();
-      const again = document.querySelector(`[data-slider="${type}:${idx}"]`);
-      if (again) again.focus();
+    if (el.dataset.path) {
+      if (el.type === 'radio' && !el.checked) return;
+      setPath(el.dataset.path, el.type === 'checkbox' ? el.checked : el.value);
+      save();
+      if (el.dataset.path.startsWith('settings.school')) renderStart();
+      if (current() === 'owe') renderOwe(false);
+      renderBar();
       return;
     }
-    if (el.id === 'plan-text') { state.plan.text = el.value; save(); return; }
-    if (el.dataset && el.dataset.path) {
-      const val = el.type === 'checkbox' ? el.checked : el.value;
-      if (el.type === 'radio' && !el.checked) return;
-      setPath(el.dataset.path, val);
-      save();
-      renderAll();
-    }
-    if (el.dataset && el.dataset.gold !== undefined) {
+    if (el.dataset.gold !== undefined) {
       const i = Number(el.closest('[data-index]').dataset.index);
-      const key = el.dataset.gold;
-      state.zakat.goldItems[i][key] = el.type === 'checkbox' ? el.checked : el.value;
-      save();
-      renderZakat();
-      renderGoldValues();
-      renderLedger();
+      state.zakat.goldItems[i][el.dataset.gold] = el.type === 'checkbox' ? el.checked : el.value;
+      save(); renderOwe(false); renderBar();
+      return;
     }
-    if (el.dataset && el.dataset.fast !== undefined) {
-      const i = Number(el.closest('[data-index]').dataset.index);
-      state.fasts.groups[i][el.dataset.fast] = el.value;
-      save();
-      renderFastVerdicts();
-      renderFastsResult();
-      renderLedger();
+    if (el.dataset.cartAmount !== undefined) {
+      const item = state.cart.find((x) => x.id === el.dataset.cartAmount);
+      if (item) { item.amount = el.value; item.edited = true; save(); renderCover(); renderBar(); }
+      return;
     }
+    if (el.id === 'pref-text') { state.prefs.text = el.value; save(); return; }
+    if (el.id === 'browse-q') { clearTimeout(browseTimer); browseTimer = setTimeout(() => browse(true), 400); }
   });
   document.addEventListener('change', (e) => {
-    // selects fire change; radios too — reuse the input handler
-    if (e.target.tagName === 'SELECT' || e.target.type === 'radio' || e.target.type === 'checkbox') {
-      e.target.dispatchEvent(new Event('input', { bubbles: true }));
+    const el = e.target;
+    if (el.tagName === 'SELECT' && el.dataset.path) { el.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    if (el.type === 'checkbox' && (el.dataset.path || el.dataset.gold !== undefined)) { el.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    if (el.dataset.cartType !== undefined) {
+      const item = state.cart.find((x) => x.id === el.dataset.cartType);
+      if (item) { item.type = el.value; save(); renderCartList(); renderCover(); renderBar(); }
+      return;
     }
+    if (['browse-cause', 'browse-place', 'browse-zakat'].includes(el.id)) browse(true);
   });
 
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
-    const action = btn.dataset.action;
-    if (action === 'add-gold') {
-      state.zakat.goldItems.push({ label: '', grams: '', karat: '22', worn: true });
-      save(); renderGoldList(); renderZakat();
-    } else if (action === 'remove-gold') {
-      state.zakat.goldItems.splice(Number(btn.closest('[data-index]').dataset.index), 1);
-      save(); renderGoldList(); renderZakat(); renderLedger();
-    } else if (action === 'add-fast') {
-      state.fasts.groups.push({ days: '1', reason: 'temporary' });
-      save(); renderFastList(); renderFastsResult(); renderLedger();
-    } else if (action === 'remove-fast') {
-      state.fasts.groups.splice(Number(btn.closest('[data-index]').dataset.index), 1);
-      save(); renderFastList(); renderFastsResult(); renderLedger();
-    } else if (action === 'people-plus') {
-      state.fitr.people = Math.min(40, (Number(state.fitr.people) || 0) + 1);
-      save(); renderFitr(); renderApplies(); renderLedger();
-    } else if (action === 'people-minus') {
-      state.fitr.people = Math.max(0, (Number(state.fitr.people) || 0) - 1);
-      save(); renderFitr(); renderApplies(); renderLedger();
-    } else if (action === 'applies') {
-      state.applies[btn.dataset.key] = btn.dataset.value;
-      save(); renderApplies();
-    } else if (action === 'makeup' || action === 'kaffarah-day') {
+    const a = btn.dataset.action;
+    if (a === 'next') { const i = STEPS.indexOf(current()); go(STEPS[Math.min(STEPS.length - 1, i + 1)]); }
+    else if (a === 'back') { const i = STEPS.indexOf(current()); go(STEPS[Math.max(0, i - 1)]); }
+    else if (a === 'applies') { state.applies[btn.dataset.key] = btn.dataset.value; save(); renderStart(); }
+    else if (a === 'people') {
+      state.fitr.people = Math.max(0, Math.min(40, (Number(state.fitr.people) || 0) + Number(btn.dataset.step)));
+      save(); renderPeople(); if (current() === 'owe') renderOwe(false); renderBar();
+    }
+    else if (a === 'add-gold') { state.zakat.goldItems.push({ grams: '', karat: '22', worn: true }); save(); renderGoldList(); renderOwe(false); }
+    else if (a === 'remove-gold') { state.zakat.goldItems.splice(Number(btn.closest('[data-index]').dataset.index), 1); save(); renderGoldList(); renderOwe(false); renderBar(); }
+    else if (a === 'jewellery') { state.zakat.jewelleryRule = state.zakat.jewelleryRule === 'cautious' ? 'school' : 'cautious'; save(); renderOwe(false); renderBar(); }
+    else if (a === 'nisab') { state.settings.nisabBasis = btn.dataset.basis; state.touched.nisabBasis = true; save(); renderOwe(false); renderBar(); }
+    else if (a === 'add-fast') {
+      const days = Math.floor(num($('#fast-days').value));
+      if (!days) { toast('Enter how many days'); return; }
+      state.fasts.groups.push({ days: String(days), reason: $('#fast-reason').value });
+      $('#fast-days').value = '1';
+      save(); renderOwe(false); renderBar();
+    }
+    else if (a === 'remove-fast') { state.fasts.groups.splice(Number(btn.dataset.index), 1); save(); renderOwe(false); renderBar(); }
+    else if (a === 'cannot-fast') { state.fasts.cannotFast60 = !state.fasts.cannotFast60; save(); renderOwe(false); renderBar(); }
+    else if (a === 'count') {
       const f = fastsResult();
-      const key = action === 'makeup' ? 'madeUp' : 'kaffarahDone';
-      const max = action === 'makeup' ? f.makeUp : f.kaffarahDays * 60;
+      const key = btn.dataset.key;
+      const max = key === 'madeUp' ? f.makeUp : f.kaffarahDays * 60;
       state.fasts[key] = Math.max(0, Math.min(max, (Number(state.fasts[key]) || 0) + Number(btn.dataset.step)));
-      save(); renderMakeUp();
-    } else if (action === 'nisab') {
-      state.settings.nisabBasis = btn.dataset.basis;
-      save(); renderZakat(); renderLedger();
-    } else if (action === 'jewellery-cautious') {
-      state.zakat.jewelleryRule = state.zakat.jewelleryRule === 'cautious' ? 'school' : 'cautious';
-      save(); renderZakat(); renderLedger();
-    } else if (action === 'remove-payment') {
-      const id = btn.dataset.id;
-      state.payments = state.payments.filter((p) => p.id !== id);
-      save(); renderLedger();
-    } else if (action === 'log-from-campaign') {
-      const form = $('#pay-form');
-      form.type.value = btn.dataset.type;
-      form.amount.value = btn.dataset.amount || '';
-      form.where.value = 'LaunchGood';
-      form.note.value = btn.dataset.title || '';
-      syncEligible();
-      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      form.amount.focus();
-    } else if (action === 'share') {
-      share();
-    } else if (action === 'plan-cause' || action === 'plan-country') {
-      const list = action === 'plan-cause' ? state.plan.causes : state.plan.countries;
-      const v = btn.dataset.value;
-      const i = list.indexOf(v);
-      if (i >= 0) list.splice(i, 1); else list.push(v);
-      save(); renderPlanPrefs();
-    } else if (action === 'plan-read') {
-      readPlanText();
-    } else if (action === 'make-plan') {
-      makePlan();
-    } else if (action === 'plan-timing') {
-      state.plan.timing = btn.dataset.value;
-      save(); renderPlan();
-    } else if (action === 'plan-swap') {
-      swapPick(btn.dataset.type, Number(btn.dataset.index));
-    } else if (action === 'plan-given') {
-      markGiven(btn.dataset.type, Number(btn.dataset.index));
-    } else if (action === 'reset') {
-      // Two-step confirm without a browser dialog.
+      save(); renderOwe(false);
+    }
+    else if (a === 'remove-payment') { state.payments = state.payments.filter((p) => p.id !== btn.dataset.id); save(); renderGiven(); renderBar(); }
+    else if (a === 'pref') {
+      const list = btn.dataset.kind === 'cause' ? state.prefs.causes : state.prefs.countries;
+      const i = list.indexOf(btn.dataset.value);
+      if (i >= 0) list.splice(i, 1); else list.push(btn.dataset.value);
+      save(); renderPrefs();
+    }
+    else if (a === 'suggest') suggest();
+    else if (a === 'add-campaign') addCampaign(btn.dataset.id);
+    else if (a === 'remove-item') { state.cart = state.cart.filter((x) => x.id !== btn.dataset.id); save(); renderCartList(); renderCover(); renderResults(); renderBar(); }
+    else if (a === 'browse-more') browse(false);
+    else if (a === 'browse-retry') browse(true);
+    else if (a === 'mode') { state.schedule.mode = btn.dataset.value; save(); renderSchedule(); }
+    else if (a === 'night-given') markNight(Number(btn.dataset.night));
+    else if (a === 'night-undo') undoNight(Number(btn.dataset.night));
+    else if (a === 'item-given') markItem(btn.dataset.id);
+    else if (a === 'item-undo') undoItem(btn.dataset.id);
+    else if (a === 'calendar') downloadCalendar();
+    else if (a === 'share') share();
+    else if (a === 'reset') {
       if (btn.dataset.armed !== '1') {
-        btn.dataset.armed = '1';
-        btn.textContent = 'Tap again to clear everything';
+        btn.dataset.armed = '1'; btn.textContent = 'Tap again to clear everything';
         setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Clear my data'; }, 4000);
         return;
       }
-      btn.dataset.armed = '';
-      btn.textContent = 'Clear my data';
-      state = clone(DEFAULTS); save(); hydrateInputs(); renderAll(true); toast('Cleared');
+      btn.dataset.armed = ''; btn.textContent = 'Clear my data';
+      state = clone(DEFAULTS); save(); hydrate(); go('start'); route(); toast('Cleared');
     }
   });
 
-  // ---------- quick estimate ----------
-  function renderQuick() {
-    const q = state.quick;
-    const has = num(q.savings) || num(q.extras) || num(q.people);
-    const el = $('#quick-result');
-    if (!has) { el.innerHTML = ''; return; }
-    const r = R.quickEstimate({ savings: q.savings, extras: q.extras, people: q.people, prices: prices(), fitrPerPerson: state.settings.fitrPerPerson });
-    const below = num(q.savings) + num(q.extras) < r.nisabSilver;
-    el.innerHTML = `
-      <div class="quick-numbers">
-        <div class="qn"><span>Zakat, roughly</span><b>${fmt(r.zakat)}</b></div>
-        <div class="qn"><span>Zakat al-Fitr</span><b>${fmt(r.fitr)}</b></div>
-        <div class="qn total"><span>About</span><b>${fmt(r.total)}</b></div>
-      </div>
-      <p class="note">${below ? `You may be below the nisab (${fmt(r.nisabSilver)} using silver), so no Zakat on wealth — Zakat al-Fitr still applies. ` : ''}A rough guide using the silver nisab. Gold jewellery, retirement accounts and debts can change it — the full check takes about 3 minutes.</p>`;
-  }
-
-  // ---------- zakat ----------
-  function renderNisabCards() {
-    const n = R.nisabValues(prices());
-    const basis = state.settings.nisabBasis;
-    $('#nisab-cards').innerHTML = ['silver', 'gold'].map((b) => `
-      <button type="button" class="choice ${basis === b ? 'selected' : ''}" data-action="nisab" data-basis="${b}">
-        <small>${b === 'silver' ? `Silver · ${R.NISAB_SILVER_GRAMS} g` : `Gold · ${R.NISAB_GOLD_GRAMS} g`}</small>
-        <span class="amt">${fmt(n[b])}</span>
-        <small>${b === 'silver' ? 'Lower threshold. Many scholars prefer it for cash, because it benefits the poor.' : 'Higher threshold. Used by some organisations.'}</small>
-      </button>`).join('');
-  }
-
-  function renderGoldList() {
-    const items = state.zakat.goldItems;
-    $('#gold-list').innerHTML = items.length
-      ? items.map((it, i) => `
-        <div class="gold-row" data-index="${i}">
-          <label class="field"><span>Weight (g)</span><input inputmode="decimal" data-gold="grams" value="${esc(it.grams)}" placeholder="e.g. 20" /></label>
-          <label class="field"><span>Karat</span>
-            <select data-gold="karat">${[24, 22, 21, 18, 14].map((k) => `<option value="${k}" ${String(it.karat) === String(k) ? 'selected' : ''}>${k}k</option>`).join('')}</select>
-          </label>
-          <label class="check"><input type="checkbox" data-gold="worn" ${it.worn ? 'checked' : ''}/> <span>I wear it regularly</span></label>
-          <button class="icon-btn" data-action="remove-gold" aria-label="Remove item">✕</button>
-          <span class="val" data-goldval="${i}"></span>
-        </div>`).join('')
-      : '<p class="muted small">No gold added.</p>';
-    renderGoldValues();
-  }
-  function renderGoldValues() {
-    state.zakat.goldItems.forEach((it, i) => {
-      const el = $(`[data-goldval="${i}"]`);
-      if (el) el.textContent = num(it.grams) ? `≈ ${fmt(R.goldItemValue(it, state.settings.goldPerGram))} of pure gold` : '';
+  function hydrate() {
+    $$('[data-path]').forEach((el) => {
+      const v = getPath(el.dataset.path);
+      if (el.type === 'checkbox') el.checked = Boolean(v);
+      else if (v !== undefined && document.activeElement !== el) el.value = v;
     });
+    $('#pref-text').value = state.prefs.text || '';
   }
 
-  function renderJewelleryExplain() {
-    const anyWorn = state.zakat.goldItems.some((it) => it.worn && num(it.grams));
-    const el = $('#jewellery-explain');
-    if (!anyWorn) { el.innerHTML = ''; return; }
+  // ---------- 1. start ----------
+  function renderPeople() { $$('.people-out').forEach((o) => { o.textContent = Number(state.fitr.people) || 0; }); }
+  function renderStart() {
+    $$('[data-action="applies"]').forEach((b) => {
+      const on = state.applies[b.dataset.key] === b.dataset.value;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    });
+    renderPeople();
+  }
+
+  // ---------- 2. what I owe ----------
+  function renderGoldList() {
+    $('#gold-list').innerHTML = state.zakat.goldItems.map((g, i) => `
+      <div class="gold-row" data-index="${i}">
+        <label class="field"><span>Weight (grams)</span><input inputmode="decimal" data-gold="grams" value="${esc(g.grams)}" /></label>
+        <label class="field"><span>Karat</span>
+          <select data-gold="karat">${[24, 22, 21, 18, 14, 10].map((k) => `<option value="${k}" ${String(g.karat) === String(k) ? 'selected' : ''}>${k}k</option>`).join('')}</select>
+        </label>
+        <label class="check worn"><input type="checkbox" data-gold="worn" ${g.worn ? 'checked' : ''} /> <span>I wear it</span></label>
+        <button class="icon-btn" data-action="remove-gold" aria-label="Remove this item">✕</button>
+      </div>`).join('');
+  }
+  function renderOwe(full) {
+    const showZakat = state.applies.wealth !== 'no';
+    const showFasts = state.applies.fasts !== 'no';
+    $('#zakat-card').hidden = !showZakat;
+    $('#fasts-card').hidden = !showFasts;
+    if (full) { hydrate(); renderGoldList(); }
+
+    // Zakat
+    const z = zakatResult();
+    $('#penalty-field').hidden = state.zakat.retirementMethod !== 'accessible';
     const school = state.settings.school;
-    const cautious = state.zakat.jewelleryRule === 'cautious';
-    const included = R.jewelleryIncluded(school, state.zakat.jewelleryRule);
-    el.innerHTML = `<b>Worn jewellery:</b> Hanafi scholars count it; Shafi’i, Maliki and Hanbali scholars don’t, if it’s worn regularly and within what’s customary.
-      Right now it is <b>${included ? 'counted' : 'not counted'}</b>${school === 'unsure' && !cautious ? ' (cautious option, because you haven’t picked a school)' : ''}.
-      ${school !== 'hanafi' && school !== 'unsure' ? `<br><button class="btn small" data-action="jewellery-cautious" style="margin-top:8px">${cautious ? 'Follow my school instead' : 'Count it anyway (cautious)'}</button>` : ''}`;
-  }
+    const worn = state.zakat.goldItems.some((g) => g.worn && num(g.grams));
+    let jn = '';
+    if (worn) {
+      if (school === 'hanafi') jn = 'Gold you wear is counted, as the Hanafi school teaches.';
+      else if (school === 'unsure') jn = 'Gold you wear is counted. Hanafi scholars count it; the other schools don’t if it’s worn regularly. Counting it is the cautious choice.';
+      else jn = state.zakat.jewelleryRule === 'cautious'
+        ? `You’re counting gold you wear. <button class="link" data-action="jewellery">Follow my school instead</button>`
+        : `Your school doesn’t count gold you wear regularly. <button class="link" data-action="jewellery">Count it anyway</button>`;
+    }
+    $('#jewellery-note').innerHTML = jn ? `<p class="note-line">${jn}</p>` : '';
+    const n = z.nisab;
+    $('#nisab-row').innerHTML = [['silver', 'Silver nisab', n.silver, 'Most common, better for the poor'], ['gold', 'Gold nisab', n.gold, 'Higher threshold']].map(([k, t, v, s]) =>
+      `<button class="nisab-opt ${z.basis === k ? 'on' : ''}" data-action="nisab" data-basis="${k}" aria-pressed="${z.basis === k}"><b>${t}: ${fmt(v)}</b>${s}</button>`).join('');
+    let res;
+    if (!z.net && !z.lines.length) res = '<p class="muted">Add what you own above to see your Zakat.</p>';
+    else if (!z.meetsNisab) res = `<div class="big">No Zakat due</div><p class="muted small">What you own (${fmt(z.net)}) is below the nisab of ${fmt(z.threshold)}.</p>`;
+    else res = `<div class="big">${fmt(z.due)}</div><p class="muted small">2.5% of ${fmt(z.net)}</p>`;
+    const lines = z.lines.map((l) => `<li><span>${esc(l.label)}</span><span>${fmt(l.amount)}</span></li>`)
+      .concat(z.debts ? [`<li><span>Minus debts due now</span><span>−${fmt(z.debts)}</span></li>`] : [])
+      .concat(z.notes.filter((t) => !/Enter today/.test(t)).map((t) => `<li class="note">${esc(t)}</li>`));
+    $('#zakat-result').innerHTML = res + (lines.length ? `<ul>${lines.join('')}</ul>` : '');
+    $('#zakat-tag').textContent = showZakat ? fmt(z.due) : '';
 
-  function renderZakat() {
-    renderNisabCards();
-    renderJewelleryExplain();
-    const r = zakatResult();
-    const rows = r.lines.map((l) => `<li><span>${esc(l.label)}</span><span>${fmt(l.amount)}</span></li>`).join('');
-    $('#zakat-result').innerHTML = `
-      <h3>Your Zakat</h3>
-      <ul class="rows">
-        ${rows || '<li class="sub"><span>Add what you own on the left</span><span></span></li>'}
-        ${r.debts ? `<li class="sub"><span>Minus debts due now</span><span>−${fmt(r.debts)}</span></li>` : ''}
-        <li class="strong"><span>Net zakatable wealth</span><span>${fmt(r.net)}</span></li>
-        <li class="sub"><span>Nisab (${r.basis})</span><span>${fmt(r.threshold)}</span></li>
-      </ul>
-      <span class="status ${r.meetsNisab ? 'ok' : 'no'}">${r.meetsNisab ? 'Above the nisab' : 'Below the nisab'}</span>
-      <div class="due">${fmt(r.due)}</div>
-      <div class="due-label">Zakat due · 2.5% of ${fmt(r.net)}</div>
-      ${r.notes.length ? `<ul class="rnotes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
-    $('#mobile-due').innerHTML = `<span>Zakat due</span><b>${fmt(r.due)}</b>`;
-  }
-
-  // ---------- fitr ----------
-  function renderFitr() {
-    const r = fitrResult();
-    $('#people-out').textContent = r.people;
-    $('#fitr-rate').textContent = `${fmt(r.perPerson)} per person · change it under “Today’s values” on the Start page`;
-    $('#fitr-due').textContent = fmt(r.due);
+    // Fitr
+    renderPeople();
+    $('#fitr-tag').textContent = fmt(fitrResult().due);
     renderCountdown();
-  }
 
-  // ---------- Eid countdown ----------
+    // Fasts
+    const sel = $('#fast-reason');
+    if (!sel.options.length) sel.innerHTML = Object.keys(R.FAST_REASONS).map((k) => `<option value="${k}">${esc(R.FAST_REASONS[k])}</option>`).join('');
+    const f = fastsResult();
+    $('#fast-list').innerHTML = f.results.map((r, i) => {
+      const parts = [];
+      if (r.makeUp) parts.push(`Make up ${r.makeUp} fast${r.makeUp > 1 ? 's' : ''}`);
+      if (r.fidya) parts.push(`pay Fidya ${fmt(r.fidya)}`);
+      if (r.kaffarahDays) parts.push(state.fasts.cannotFast60 ? `Kaffarah: feed 60 people for each fast (${fmt(r.kaffarah)})` : `Kaffarah: fast 60 days in a row${r.kaffarahDays > 1 ? ` for each of the ${r.kaffarahDays} fasts` : ''}`);
+      if (!parts.length) parts.push('Nothing to do');
+      const verdict = parts.join(', and ');
+      return `<div class="fast-item">
+        <div><span class="muted small">${r.days} day${r.days > 1 ? 's' : ''} · ${esc(R.FAST_REASONS[r.reason] || '')}</span><div class="verdict">${esc(verdict.charAt(0).toUpperCase() + verdict.slice(1))}</div></div>
+        <span class="why">${esc(r.notes[0] || '')}</span>
+        <button class="icon-btn" data-action="remove-fast" data-index="${i}" aria-label="Remove">✕</button>
+      </div>`;
+    }).join('');
+    const kDays = f.kaffarahDays * 60;
+    state.fasts.madeUp = Math.min(Number(state.fasts.madeUp) || 0, f.makeUp);
+    state.fasts.kaffarahDone = Math.min(Number(state.fasts.kaffarahDone) || 0, state.fasts.cannotFast60 ? 0 : kDays);
+    const counter = (label, key, done, total) => `<div class="counter"><span>${label}</span><div class="stepper">
+      <button class="round" data-action="count" data-key="${key}" data-step="-1" aria-label="One fewer">−</button>
+      <output>${done} of ${total}</output>
+      <button class="round" data-action="count" data-key="${key}" data-step="1" aria-label="One more done">+</button></div></div>`;
+    const o = owed();
+    $('#fast-summary').innerHTML = !f.results.length ? '' :
+      (f.kaffarahDays ? `<label class="check"><input type="checkbox" data-action="cannot-fast" ${state.fasts.cannotFast60 ? 'checked' : ''} /> <span>I can’t fast 60 days in a row, so I’ll feed 60 people instead (${fmt(f.kaffarah)})</span></label>` : '') +
+      (f.makeUp ? counter('Make-up fasts done', 'madeUp', state.fasts.madeUp, f.makeUp) : '') +
+      (kDays && !state.fasts.cannotFast60 ? counter('Kaffarah days fasted', 'kaffarahDone', state.fasts.kaffarahDone, kDays) : '') +
+      `<p class="fast-sum"><b>To pay for missed fasts: ${fmt(o.fidya + o.kaffarah)}</b></p>`;
+    $('#fasts-tag').textContent = showFasts ? fmt(o.fidya + o.kaffarah) : '';
+  }
   function localDate(str) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || ''));
     return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
   }
+  function today() { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
   function renderCountdown() {
-    const el = $('#fitr-countdown');
     const eid = localDate(state.settings.eidDate);
-    if (!eid) { el.innerHTML = ''; return; }
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const days = Math.round((eid - today) / 86400000);
-    const when = eid.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+    const el = $('#fitr-countdown');
+    if (!eid) { el.textContent = ''; return; }
+    const days = Math.round((eid - today()) / 86400000);
+    const when = eid.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     el.innerHTML = days > 0
-      ? `<b>${days} day${days === 1 ? '' : 's'}</b> until Eid al-Fitr <span class="muted">(expected ${esc(when)})</span><br><span class="muted small">Pay before the Eid prayer, ideally a few days early so it reaches families in time.</span>`
-      : days === 0
-        ? '<b>Eid is expected today.</b> <span class="muted">Pay before the Eid prayer if you haven’t yet.</span>'
-        : `<span class="muted">The Eid date (${esc(when)}) has passed. Update it under “Today’s values” on the Start page.</span>`;
+      ? `<b>${days} day${days === 1 ? '' : 's'} until Eid</b> (expected ${esc(when)}). Give it before the Eid prayer.`
+      : days === 0 ? '<b>Eid is expected today.</b> Give it before the Eid prayer.' : `Eid (${esc(when)}) has passed.`;
   }
 
-  // ---------- fasts ----------
-  function renderFastList() {
-    const groups = state.fasts.groups;
-    $('#fast-empty').hidden = groups.length > 0;
-    $('#fast-list').innerHTML = groups.map((g, i) => `
-      <div class="fast-row" data-index="${i}">
-        <label class="field"><span>Days</span><input inputmode="numeric" data-fast="days" value="${esc(g.days)}" /></label>
-        <label class="field"><span>Why?</span>
-          <select data-fast="reason">${Object.entries(R.FAST_REASONS).map(([k, label]) => `<option value="${k}" ${g.reason === k ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
-        </label>
-        <button class="icon-btn" data-action="remove-fast" aria-label="Remove">✕</button>
-        <div class="fast-verdict" data-verdict="${i}"></div>
-      </div>`).join('');
-    renderFastVerdicts();
-  }
-  function renderFastVerdicts() {
-    const res = fastsResult().results;
-    res.forEach((r, i) => {
-      const el = $(`[data-verdict="${i}"]`);
-      if (!el) return;
-      const parts = [];
-      if (r.makeUp) parts.push(`<b>Make up ${r.makeUp} day${r.makeUp > 1 ? 's' : ''}</b>`);
-      if (r.fidya) parts.push(`<b>Fidya ${fmt(r.fidya)}</b>`);
-      if (r.kaffarahDays) parts.push(`<b>Kaffarah for ${r.kaffarahDays} fast${r.kaffarahDays > 1 ? 's' : ''}</b>`);
-      el.className = `fast-verdict ${r.kaffarahDays ? 'heavy' : r.fidya ? 'pay' : ''}`;
-      el.innerHTML = `${parts.join(' · ') || 'Enter the number of days'}<br>${r.notes.map(esc).join(' ')}`;
-    });
-    $('#kaffarah-card').hidden = !res.some((r) => r.kaffarahDays);
-  }
-  function renderFastsResult() {
-    const f = fastsResult();
-    const o = owed();
-    $('#fasts-result').innerHTML = `
-      <h3>What this means</h3>
-      <ul class="rows">
-        <li><span>Fasts to make up</span><span>${f.makeUp}</span></li>
-        <li><span>Fidya</span><span>${fmt(f.fidya)}</span></li>
-        <li><span>Kaffarah fasts</span><span>${f.kaffarahDays ? `${f.kaffarahDays} × 60 days` : '—'}</span></li>
-        ${f.kaffarahDays ? `<li class="sub"><span>${state.fasts.cannotFast60 ? 'Feeding 60 people instead' : 'If you can’t fast, feeding 60 people would be'}</span><span>${fmt(f.kaffarah)}</span></li>` : ''}
-        <li class="strong"><span>To pay</span><span>${fmt(o.fidya + o.kaffarah)}</span></li>
-      </ul>
-      <ul class="rnotes"><li>Fidya is about one person’s meals a day. Kaffarah is 60 times that — it’s worth getting the reason right.</li></ul>`;
-    renderMakeUp();
-  }
-
-  // ---------- make-up fasts counter ----------
-  function counterHtml(title, done, total, action, note) {
-    const pct = total ? Math.round((done / total) * 100) : 0;
-    return `<div class="counter">
-      <div class="counter-head"><h3>${title}</h3><span class="counter-num"><b>${done}</b> of ${total} done</span></div>
-      <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="counter-btns">
-        <button class="round" data-action="${action}" data-step="-1" aria-label="One fewer">−</button>
-        <button class="btn small primary" data-action="${action}" data-step="1">+1 fast done</button>
-      </div>
-      ${done >= total && total ? '<p class="done-tag">All done ✓ May Allah accept them.</p>' : `<p class="note">${note}</p>`}
-    </div>`;
-  }
-  function renderMakeUp() {
-    const f = fastsResult();
-    const el = $('#makeup-card');
-    const kDays = state.fasts.cannotFast60 ? 0 : f.kaffarahDays * 60;
-    state.fasts.madeUp = Math.min(Number(state.fasts.madeUp) || 0, f.makeUp);
-    state.fasts.kaffarahDone = Math.min(Number(state.fasts.kaffarahDone) || 0, kDays);
-    el.hidden = !f.makeUp && !kDays;
-    el.innerHTML =
-      (f.makeUp ? counterHtml('Make-up fasts', state.fasts.madeUp, f.makeUp, 'makeup', 'Tap each time you make one up. Aim to finish before next Ramadan.') : '') +
-      (kDays ? counterHtml('Kaffarah fasting', state.fasts.kaffarahDone, kDays, 'kaffarah-day', '60 days in a row for each fast. If the run is broken without a valid reason, it usually starts again — check with a scholar.') : '');
-  }
-
-  // ---------- ledger ----------
+  // ---------- 3. already given ----------
   function syncEligible() {
-    const form = $('#pay-form');
-    const show = (form.type.value === 'zakat' || form.type.value === 'fitr') && form.where.value !== 'LaunchGood';
-    $('#eligible-check').hidden = !show;
+    const f = $('#pay-form');
+    $('#eligible-check').hidden = !((f.type.value === 'zakat' || f.type.value === 'fitr') && f.where.value !== 'LaunchGood');
   }
   $('#pay-form').addEventListener('change', syncEligible);
   $('#pay-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const form = e.target;
-    const amount = num(form.amount.value);
+    const f = e.target;
+    const amount = num(f.amount.value);
     if (!amount) { toast('Enter an amount'); return; }
-    let type = form.type.value;
-    const where = form.where.value;
-    let movedToSadaqah = false;
-    if ((type === 'zakat' || type === 'fitr') && where !== 'LaunchGood' && !form.eligible.checked) {
-      // Zakat only counts if the recipient is eligible. Unconfirmed → counted as general charity.
-      type = 'sadaqah';
-      movedToSadaqah = true;
-    }
-    state.payments.unshift({ id: String(Date.now()), type, amount, where, note: form.note.value.trim(), date: new Date().toISOString().slice(0, 10) });
-    save();
-    form.reset();
-    syncEligible();
-    renderLedger();
-    toast(movedToSadaqah
-      ? `Logged as sadaqah — tick “can receive Zakat” to count it as Zakat`
-      : `Added ${fmt(amount)} to ${TYPE_LABEL[type]}`, movedToSadaqah ? 4500 : 2200);
+    let type = f.type.value;
+    let moved = false;
+    if ((type === 'zakat' || type === 'fitr') && f.where.value !== 'LaunchGood' && !f.eligible.checked) { type = 'sadaqah'; moved = true; }
+    state.payments.unshift({ id: uid(), type, amount, where: f.where.value, date: new Date().toISOString().slice(0, 10) });
+    save(); f.reset(); syncEligible(); renderGiven(); renderBar();
+    toast(moved ? 'Counted as general charity. Tick “They can receive Zakat” if they can.' : `Added ${fmt(amount)} to ${LABEL[type]}`, moved ? 4500 : 2200);
   });
-
-  function renderLedger() {
-    const sum = R.ledgerSummary(owed(), state.payments);
-    const pct = sum.totalOwed ? Math.round(((sum.totalOwed - sum.totalRemaining) / sum.totalOwed) * 100) : 0;
-    $('#nav-remaining').textContent = sum.totalRemaining > 0 ? fmt(sum.totalRemaining) : '';
-
-    if (sum.settled) {
-      $('#total-card').className = 'card total-card settled-card';
-      $('#total-card').innerHTML = `
-        <div style="width:100%">
-          <h2>Your Ramadan dues are settled ✓</h2>
-          <p>May Allah accept it from you.${sum.sadaqah ? ` Plus ${fmt(sum.sadaqah)} in extra charity.` : ''}</p>
-          <button class="btn gold" data-action="share">Share that I’m settled (no amounts)</button>
-        </div>`;
-    } else {
-      $('#total-card').className = 'card total-card';
-      $('#total-card').innerHTML = sum.totalOwed
-        ? `<div><div class="muted small">Still to give</div><div class="big">${fmt(sum.totalRemaining)}</div><div class="muted small">of ${fmt(sum.totalOwed)} owed · ${pct}% done</div></div>
-           <div style="flex:1;min-width:200px"><div class="bar"><i style="width:${pct}%"></i></div></div>`
-        : `<div><div class="big">Nothing owed yet</div><div class="muted small">Work through Zakat, Zakat al-Fitr and missed fasts first — or log a payment below.</div></div>
-           <a class="btn primary" href="#zakat">Start with Zakat →</a>`;
-    }
-
-    $('#ledger-rows').innerHTML = sum.rows.map((r) => {
-      const p = r.owed ? Math.min(100, Math.round((r.paid / r.owed) * 100)) : 0;
-      const cls = !r.owed && !r.paid ? 'none' : r.owed && !r.remaining ? 'done' : '';
-      return `<div class="lrow ${cls}">
-        <h4>${TYPE_LABEL[r.type]}</h4>
-        <div class="rem">${r.owed && !r.remaining ? 'Done ✓' : fmt(r.remaining)}</div>
-        <div class="nums"><span>Owed ${fmt(r.owed)}</span><span>Paid ${fmt(r.paid)}</span></div>
-        <div class="bar"><i style="width:${p}%"></i></div>
-        ${r.extra ? `<div class="note">${fmt(r.extra)} more than owed — counts as extra reward.</div>` : ''}
-      </div>`;
-    }).join('');
-
-    const list = $('#payments');
-    list.innerHTML = state.payments.length
-      ? state.payments.map((p) => `<li>
-          <div><div class="tag">${TYPE_LABEL[p.type] || 'Sadaqah'}</div>${fmt(p.amount)} · ${esc(p.where)}${p.note ? ` · <span class="muted">${esc(p.note)}</span>` : ''}</div>
-          <button class="icon-btn" data-action="remove-payment" data-id="${esc(p.id)}" aria-label="Remove payment">✕</button>
-        </li>`).join('')
-      : '<li class="empty">Nothing logged yet.</li>';
-
-    if (location.hash === '#ledger') renderPayRest();
+  function renderGiven() {
+    syncEligible();
+    const manual = state.payments.filter((p) => !p.scheduled);
+    $('#payments').innerHTML = manual.map((p) => `<li><div><span class="tag">${LABEL[p.type] || 'Sadaqah'}</span>${fmt(p.amount)} · ${esc(p.where)}</div>
+      <button class="icon-btn" data-action="remove-payment" data-id="${esc(p.id)}" aria-label="Remove">✕</button></li>`).join('');
+    const o = owed();
+    const p = paid(true);
+    const rows = TYPES.filter((t) => o[t] > 0);
+    $('#left-card').innerHTML = rows.length
+      ? `<h2>What’s left to give</h2>` + rows.map((t) => {
+          const left = Math.max(0, r2(o[t] - p[t]));
+          const pct = Math.min(100, Math.round((p[t] / o[t]) * 100));
+          return `<div class="left-row"><span>${LABEL[t]}</span><span class="amt">${left ? fmt(left) : 'Done ✓'}</span>
+            <span class="sub">${fmt(o[t])} owed · ${fmt(p[t])} given</span><span></span>
+            <div class="bar-track"><i style="width:${pct}%"></i></div></div>`;
+        }).join('') + (p.sadaqah ? `<p class="note-line">Plus ${fmt(p.sadaqah)} of general charity.</p>` : '')
+      : `<p class="muted">Nothing owed yet. <a href="#owe">Go back to What I owe</a>.</p>`;
   }
 
-  // ---------- pay the rest (LaunchGood campaigns) ----------
-  const campaignCache = {};
-  let payRestKey = '';
-  async function fetchCampaigns(type) {
-    if (campaignCache[type]) return campaignCache[type];
-    try {
-      const res = await fetch(`/api/campaigns?type=${encodeURIComponent(type)}`);
-      if (!res.ok) throw new Error(String(res.status));
-      campaignCache[type] = await res.json();
-    } catch (e) {
-      // No server (e.g. static preview): fall back to the bundled sample campaigns.
-      try {
-        const all = await (await fetch('sample-campaigns.json')).json();
-        const needsZakat = type === 'zakat' || type === 'fitr';
-        campaignCache[type] = { source: 'sample', campaigns: all.filter((c) => c.types.includes(type) && (!needsZakat || c.zakatVerified)) };
-      } catch (e2) {
-        campaignCache[type] = { source: 'offline', campaigns: [] };
-      }
-    }
-    return campaignCache[type];
-  }
-
-  async function renderPayRest() {
-    const sum = R.ledgerSummary(owed(), state.payments);
-    const todo = sum.rows.filter((r) => r.remaining > 0);
-    const key = todo.map((r) => `${r.type}:${r.remaining}`).join('|');
-    if (key === payRestKey) return;
-    payRestKey = key;
-    const wrap = $('#pay-rest');
-    if (!todo.length) { wrap.innerHTML = ''; return; }
-    wrap.innerHTML = '<div class="card"><h3>Pay the rest on LaunchGood</h3><p class="muted small">Loading campaigns…</p></div>';
-    const groups = await Promise.all(todo.map(async (r) => ({ r, data: await fetchCampaigns(r.type) })));
-    const anySample = groups.some((g) => g.data.source !== 'launchgood');
-    wrap.innerHTML = `<div class="card">
-      <h3>Pay the rest on LaunchGood</h3>
-      <p class="muted small">Each obligation is matched to the right kind of campaign: Zakat and Zakat al-Fitr only to Zakat-verified campaigns, Fidya and Kaffarah to feeding campaigns.</p>
-      ${groups.map(({ r, data }) => `
-        <div class="pay-group">
-          <h4>${TYPE_LABEL[r.type]} — ${fmt(r.remaining)} left</h4>
-          ${data.campaigns.length ? `<div class="campaigns">${data.campaigns.map((c) => `
-            <div class="camp">
-              ${c.zakatVerified ? '<span class="badge">Zakat-verified</span>' : ''}
-              <h4>${esc(c.title)}</h4>
-              <div class="org">${esc(c.org)}</div>
-              ${c.goal ? `<div class="bar"><i style="width:${Math.min(100, Math.round((c.raised / c.goal) * 100))}%"></i></div><div class="org">${esc(R.fmt(c.raised, c.currency))} of ${esc(R.fmt(c.goal, c.currency))}</div>` : ''}
-              <a class="btn primary small" href="${esc(safeLink(c.url))}" target="_blank" rel="noopener">Give on LaunchGood ↗</a>
-              <button class="link small" data-action="log-from-campaign" data-type="${r.type}" data-amount="${r.remaining}" data-title="${esc(c.title)}">I gave — log it</button>
-            </div>`).join('')}</div>` : '<p class="muted small">No campaigns available right now.</p>'}
-        </div>`).join('')}
-      <div class="actions"><a class="btn gold" href="#plan">Make my giving plan →</a><span class="muted small">Split what's left across a few campaigns, with a reason for each.</span></div>
-      ${anySample ? '<p class="source-note">Showing sample campaigns. Connect the LaunchGood API (see README) to show live, verified campaigns.</p>' : ''}
-    </div>`;
-  }
-
-
-  // ---------- what applies to me ----------
-  function hasZakatData() {
-    const z = state.zakat;
-    return ['cash', 'owedToYou', 'crypto', 'businessStock', 'silverGrams', 'shares', 'retirement'].some((k) => num(z[k]) > 0) || z.goldItems.length > 0;
-  }
-  function renderApplies() {
-    const a = state.applies || {};
-    $$('#applies [data-action="applies"]').forEach((b) => {
-      const on = (a[b.dataset.key] || '') === b.dataset.value;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', String(on));
-    });
-    $('#applies-people').textContent = Number(state.fitr.people) || 0;
-    const nisab = R.nisabValues(prices()).silver;
-    if (nisab > 0) $('#q-wealth-text').textContent = `Do your cash, savings, gold and investments add up to more than ${fmt(nisab)} (the nisab)?`;
-
-    const hideZakat = a.wealth === 'no' && !hasZakatData();
-    const hideGold = a.gold === 'no' && !state.zakat.goldItems.length && !num(state.zakat.silverGrams);
-    const hideFasts = a.fasts === 'no' && !state.fasts.groups.length;
-    $('.steps a[data-step="zakat"]').hidden = hideZakat;
-    $('.steps a[data-step="fasts"]').hidden = hideFasts;
-    $('#gold-card').hidden = hideGold;
-    $('#start-next').setAttribute('href', hideZakat ? '#fitr' : '#zakat');
-    $('#start-fasts').hidden = hideFasts;
-    const fn = $('#fitr-next');
-    fn.setAttribute('href', hideFasts ? '#ledger' : '#fasts');
-    fn.textContent = hideFasts ? 'Next: my ledger →' : 'Next: missed fasts →';
-
-    const steps = [];
-    if (!hideZakat) steps.push('Zakat');
-    steps.push('Zakat al-Fitr');
-    if (!hideFasts) steps.push('Missed fasts');
-    steps.push('My ledger', 'My plan');
-    const answered = ['wealth', 'gold', 'fasts'].some((k) => a[k]);
-    $('#applies-sum').innerHTML = answered
-      ? `Your steps: <b>${steps.join(' → ')}</b>${a.wealth === 'no' ? '<br><span class="muted small">Zakat isn’t due below the nisab. You can still give sadaqah.</span>' : ''}`
-      : '';
-  }
-
-  // ---------- giving plan ----------
-  const PLAN_TYPES = ['zakat', 'fitr', 'fidya', 'kaffarah'];
-  const QUICK_COUNTRIES = ['PS', 'SD', 'SY', 'YE', 'AF', 'PK', 'BD', 'SO', 'LB', 'MM'];
-  const poolCache = {};
+  // ---------- 4. giving cart ----------
+  const QUICK_PLACES = ['PS', 'SD', 'SY', 'YE', 'AF', 'PK', 'BD', 'SO', 'LB', 'MM'];
+  const browseState = { offset: 0, items: [], hasMore: false, loading: false, error: false };
+  const seen = {}; // id -> campaign, from browse and suggestions
+  let browseTimer;
 
   function safeLink(url) {
     try {
@@ -602,229 +429,317 @@
     } catch (e) { /* fall through */ }
     return 'https://www.launchgood.com';
   }
-
-  function remainingByType() {
-    const sum = R.ledgerSummary(owed(), state.payments);
-    const out = {};
-    sum.rows.forEach((r) => { out[r.type] = r.remaining; });
+  function safeImg(url) {
+    return typeof url === 'string' && /^https:\/\/[a-z0-9.-]*launchgood\.com\/[^\s"'()<>\\]*$/i.test(url) ? url : '';
+  }
+  const slim = (c) => ({
+    id: String(c.id), title: c.title, org: c.org, url: c.url, image: c.image, raised: c.raised, goal: c.goal,
+    currency: c.currency || 'USD', fundedPercentage: c.fundedPercentage, zakatVerified: c.zakatVerified === true,
+    categories: c.categories || [], country: c.country || '', daysLeft: c.daysLeft == null ? null : c.daysLeft,
+  });
+  function allowedTypes(c) {
+    const o = owed();
+    const out = [];
+    if (c.zakatVerified) { if (o.zakat > 0) out.push('zakat'); if (o.fitr > 0) out.push('fitr'); }
+    if ((c.categories || []).includes('food-water')) { if (o.kaffarah > 0) out.push('kaffarah'); if (o.fidya > 0) out.push('fidya'); }
+    out.push('sadaqah');
     return out;
   }
-
-  function readPlanText() {
-    const parsed = P.parseIntentKeywords(state.plan.text);
-    parsed.causes.forEach((c) => { if (!state.plan.causes.includes(c)) state.plan.causes.push(c); });
-    parsed.countries.forEach((c) => { if (!state.plan.countries.includes(c)) state.plan.countries.push(c); });
-    save(); renderPlanPrefs();
-    if (!parsed.causes.length && !parsed.countries.length) toast('Couldn’t pick out a cause or place — tap the chips instead', 3500);
+  function suggestFor(c) {
+    const allowed = allowedTypes(c);
+    for (const t of ['zakat', 'fitr', 'kaffarah', 'fidya']) {
+      if (allowed.includes(t) && uncovered(t) > 0) return { type: t, amount: uncovered(t) };
+    }
+    return { type: 'sadaqah', amount: 25 };
+  }
+  function addToCart(c, type, amount, why) {
+    const existing = state.cart.find((x) => x.campaign.id === String(c.id) && x.type === type);
+    if (existing) existing.amount = r2(num(existing.amount) + amount);
+    else state.cart.push({ id: uid(), campaign: slim(c), type, amount: r2(amount), why: why || '' });
+  }
+  function addCampaign(id) {
+    const c = seen[id];
+    if (!c) return;
+    const s = suggestFor(c);
+    addToCart(c, s.type, s.amount, '');
+    save(); renderCartList(); renderCover(); renderResults(); renderBar();
+    toast(`Added as ${LABEL[s.type]}: ${fmt(s.amount)}. You can change both in your cart.`, 3200);
   }
 
-  async function fetchPool(type) {
-    const key = `${type}|${state.plan.causes.join(',')}|${state.plan.countries.join(',')}`;
-    if (poolCache[key]) return poolCache[key];
-    let data;
-    try {
-      const qs = new URLSearchParams({ type, pool: '1', causes: state.plan.causes.join(','), countries: state.plan.countries.join(',') });
-      const res = await fetch(`/api/campaigns?${qs}`);
-      if (!res.ok) throw new Error(String(res.status));
-      data = await res.json();
-    } catch (e) {
-      try {
-        const all = await (await fetch('sample-campaigns.json')).json();
-        data = { source: 'sample', campaigns: all };
-      } catch (e2) {
-        data = { source: 'offline', campaigns: [] };
+  function renderCover() {
+    const left = leftBy(false);
+    const c = cartBy();
+    const pills = TYPES.filter((t) => left[t] > 0).map((t) => {
+      const ok = c[t] >= left[t] - 0.005;
+      return `<span class="pill ${ok ? 'ok' : ''}">${LABEL[t]}: <b>${fmt(c[t])}</b> of ${fmt(left[t])}${ok ? ' ✓' : ''}</span>`;
+    });
+    $('#cover').innerHTML = pills.length ? pills.join('') : '<span class="pill ok">Nothing left to cover. You can still add general charity.</span>';
+    $('#cart-total').textContent = fmt(r2(sum(c) + c.sadaqah));
+  }
+  function renderCartList() {
+    $('#cart-list').innerHTML = state.cart.length ? state.cart.map((i) => {
+      const allowed = allowedTypes(i.campaign);
+      if (!allowed.includes(i.type)) allowed.unshift(i.type);
+      return `<div class="cart-item">
+        <div><div class="t">${esc(i.campaign.title)}</div><div class="o">${esc(i.campaign.org)}</div>${i.why ? `<div class="why">${esc(i.why)}</div>` : ''}</div>
+        <select data-cart-type="${esc(i.id)}" aria-label="Counts as">${allowed.map((t) => `<option value="${t}" ${t === i.type ? 'selected' : ''}>${LABEL[t]}</option>`).join('')}</select>
+        <div class="money"><span>$</span><input inputmode="decimal" data-cart-amount="${esc(i.id)}" value="${esc(i.amount)}" aria-label="Amount" /></div>
+        <button class="icon-btn" data-action="remove-item" data-id="${esc(i.id)}" aria-label="Remove from cart">✕</button>
+      </div>`;
+    }).join('') : '<p class="empty">Your cart is empty. Tap “Suggest campaigns”, or add some from the list below.</p>';
+  }
+  function renderPrefs() {
+    $('#pref-causes').innerHTML = Object.keys(P.CAUSES).map((k) =>
+      `<button class="chip ${state.prefs.causes.includes(k) ? 'on' : ''}" data-action="pref" data-kind="cause" data-value="${k}" aria-pressed="${state.prefs.causes.includes(k)}">${esc(P.CAUSES[k])}</button>`).join('');
+    const places = QUICK_PLACES.concat(state.prefs.countries.filter((c) => !QUICK_PLACES.includes(c)));
+    $('#pref-places').innerHTML = places.map((k) =>
+      `<button class="chip ${state.prefs.countries.includes(k) ? 'on' : ''}" data-action="pref" data-kind="place" data-value="${esc(k)}" aria-pressed="${state.prefs.countries.includes(k)}">${esc(P.COUNTRY_NAMES[k] || k)}</button>`).join('');
+  }
+  function renderCart(full) {
+    if (full) {
+      hydrate();
+      if (!$('#browse-cause').options.length) {
+        $('#browse-cause').innerHTML = '<option value="">All causes</option>' + Object.keys(P.CAUSES).map((k) => `<option value="${k}">${esc(P.CAUSES[k])}</option>`).join('');
+        const names = Object.keys(P.COUNTRY_NAMES).sort((a, b) => P.COUNTRY_NAMES[a].replace(/^the /, '').localeCompare(P.COUNTRY_NAMES[b].replace(/^the /, '')));
+        $('#browse-place').innerHTML = '<option value="">All places</option>' + names.map((k) => `<option value="${k}">${esc(P.COUNTRY_NAMES[k].replace(/^the /, ''))}</option>`).join('');
+        $('#browse-zakat').checked = TYPES.some((t) => t === 'zakat' && leftBy(false).zakat > 0);
       }
+      if (!browseState.items.length && !browseState.loading) browse(true);
     }
-    poolCache[key] = data;
-    return data;
+    renderPrefs(); renderCover(); renderCartList();
   }
 
-  const slim = (c) => ({
-    id: c.id, title: c.title, org: c.org, url: c.url, raised: c.raised, goal: c.goal, currency: c.currency || 'USD',
-    fundedPercentage: c.fundedPercentage, zakatVerified: c.zakatVerified, categories: c.categories || [], country: c.country || '',
-    daysLeft: c.daysLeft == null ? null : c.daysLeft, sample: Boolean(c.sample), types: c.types,
-  });
-
-  async function makePlan() {
-    if (state.plan.text && !state.plan.causes.length && !state.plan.countries.length) readPlanText();
-    const rem = remainingByType();
-    const todo = PLAN_TYPES.filter((t) => rem[t] > 0);
-    if (!todo.length) { toast('Nothing left to give — check your ledger'); return; }
-    $('#plan-cards').innerHTML = '<div class="card"><p class="muted">Finding campaigns on LaunchGood…</p></div>';
-    const prefs = { causes: state.plan.causes, countries: state.plan.countries };
-    const built = {};
-    let anySample = false;
-    for (const type of todo) {
-      const pool = await fetchPool(type);
-      if (pool.source !== 'launchgood') anySample = true;
-      const plan = P.buildPlan({ amount: rem[type], type, prefs, campaigns: pool.campaigns, currency: 'USD' });
-      plan.picks = plan.picks.map((p) => Object.assign({}, p, { campaign: slim(p.campaign), given: false }));
-      plan.builtFor = rem[type];
-      built[type] = plan;
+  async function getJSON(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  }
+  async function browse(reset) {
+    if (reset) { browseState.offset = 0; browseState.items = []; }
+    browseState.loading = true; browseState.error = false;
+    renderResults();
+    const qs = new URLSearchParams({ browse: '1', offset: String(browseState.offset) });
+    const q = $('#browse-q').value.trim(); if (q) qs.set('q', q);
+    if ($('#browse-cause').value) qs.set('causes', $('#browse-cause').value);
+    if ($('#browse-place').value) qs.set('countries', $('#browse-place').value);
+    if ($('#browse-zakat').checked) qs.set('zakat', '1');
+    try {
+      const data = await getJSON(`/api/campaigns?${qs}`);
+      if (data.source !== 'launchgood') throw new Error('unavailable');
+      const fresh = data.campaigns.filter((c) => !browseState.items.some((x) => x.id === c.id));
+      fresh.forEach((c) => { seen[c.id] = c; });
+      browseState.items = browseState.items.concat(fresh);
+      browseState.hasMore = Boolean(data.hasMore);
+      browseState.offset += 24;
+    } catch (e) {
+      browseState.error = true;
     }
-    state.plan.built = built;
-    state.plan.sample = anySample;
-    save(); renderPlan();
-    const first = $('#plan-cards .plan-card');
-    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    browseState.loading = false;
+    renderResults();
+  }
+  function campaignCard(c) {
+    const inCart = state.cart.some((x) => x.campaign.id === String(c.id));
+    const pct = c.goal ? Math.min(100, Math.round((c.raised / c.goal) * 100)) : 0;
+    const img = safeImg(c.image);
+    return `<article class="camp ${inCart ? 'in' : ''}">
+      <div class="img" ${img ? `style="background-image:url('${esc(img)}')"` : ''} role="img" aria-label=""></div>
+      <div class="body">
+        <div class="org">${esc(c.org)}</div>
+        <div class="t">${esc(c.title)}</div>
+        ${c.goal ? `<div class="bar-track"><i style="width:${pct}%"></i></div><div class="raised"><b>${esc(R.fmt(c.raised, c.currency))}</b> raised of ${esc(R.fmt(c.goal, c.currency))}</div>` : ''}
+        ${c.zakatVerified ? '<div class="zv">Zakat-verified</div>' : ''}
+        <div class="actions">
+          <button class="btn primary small" data-action="add-campaign" data-id="${esc(c.id)}">${inCart ? 'In cart ✓ Add more' : 'Add to cart'}</button>
+          <a class="btn small" href="${esc(safeLink(c.url))}" target="_blank" rel="noopener">View</a>
+        </div>
+      </div>
+    </article>`;
+  }
+  function renderResults() {
+    const el = $('#browse-results');
+    if (!el) return;
+    let html = browseState.items.map(campaignCard).join('');
+    if (browseState.loading) html += '<p class="loading">Loading campaigns…</p>';
+    else if (browseState.error) html += '<p class="error">Campaigns couldn’t load. <button class="link" data-action="browse-retry">Try again</button></p>';
+    else if (!browseState.items.length) html += '<p class="error">No campaigns match. ' + ($('#browse-zakat').checked ? 'Try a different search, or untick “Zakat-eligible only” to see campaigns for Sadaqah.' : 'Try a different search.') + '</p>';
+    el.innerHTML = html;
+    $('#browse-more').hidden = browseState.loading || browseState.error || !browseState.hasMore;
   }
 
-  async function swapPick(type, index) {
-    const plan = state.plan.built[type];
-    if (!plan || !plan.picks[index]) return;
-    const pool = await fetchPool(type);
-    const used = new Set(plan.picks.map((p) => p.campaign.id));
-    const share = plan.picks[index].amount;
-    const next = P.eligibleCampaigns(type, pool.campaigns)
-      .filter((c) => !used.has(c.id))
-      .map((c) => ({ c, s: P.scoreCampaign(c, state.plan, share, 'USD') }))
-      .sort((a, b) => b.s.score - a.s.score || (b.c.fundedPercentage || 0) - (a.c.fundedPercentage || 0))[0];
-    if (!next) { toast('No other matching campaigns right now'); return; }
-    plan.picks[index] = Object.assign({}, plan.picks[index], { campaign: slim(next.c), reasons: next.s.reasons, finishes: false, given: false });
-    save(); renderPlanCards();
+  async function suggest() {
+    if (state.prefs.text) {
+      const parsed = P.parseIntentKeywords(state.prefs.text);
+      parsed.causes.forEach((c) => { if (!state.prefs.causes.includes(c)) state.prefs.causes.push(c); });
+      parsed.countries.forEach((c) => { if (!state.prefs.countries.includes(c)) state.prefs.countries.push(c); });
+      renderPrefs();
+    }
+    const todo = TYPES.filter((t) => uncovered(t) > 0);
+    if (!todo.length) { toast(owed() && sum(owed()) > 0 ? 'Your cart already covers everything you owe' : 'Work out what you owe first'); return; }
+    const btn = $('[data-action="suggest"]');
+    btn.disabled = true; btn.textContent = 'Finding campaigns…';
+    let added = 0;
+    let failed = false;
+    for (const t of todo) {
+      try {
+        const qs = new URLSearchParams({ type: t, pool: '1', causes: state.prefs.causes.join(','), countries: state.prefs.countries.join(',') });
+        const data = await getJSON(`/api/campaigns?${qs}`);
+        if (data.source !== 'launchgood') throw new Error('unavailable');
+        const inCart = new Set(state.cart.filter((x) => x.type === t).map((x) => x.campaign.id));
+        const pool = data.campaigns.filter((c) => !inCart.has(String(c.id)));
+        pool.forEach((c) => { seen[c.id] = c; });
+        const plan = P.buildPlan({ amount: uncovered(t), type: t, prefs: state.prefs, campaigns: pool, currency: 'USD' });
+        plan.picks.forEach((p) => { addToCart(p.campaign, t, p.amount, p.reasons.join(' · ')); added++; });
+      } catch (e) { failed = true; }
+    }
+    btn.disabled = false; btn.textContent = 'Suggest campaigns';
+    save(); renderCartList(); renderCover(); renderResults(); renderBar();
+    if (added) toast(`Added ${added} campaign${added > 1 ? 's' : ''} to your cart`);
+    else toast(failed ? 'Campaigns couldn’t load. Please try again.' : 'No matching campaigns right now. Try fewer filters.', 3500);
   }
 
-  function markGiven(type, index) {
-    const plan = state.plan.built[type];
-    const pick = plan && plan.picks[index];
-    if (!pick || pick.given) return;
-    pick.given = true;
-    state.payments.unshift({ id: String(Date.now()), type, amount: pick.amount, where: 'LaunchGood', note: pick.campaign.title.slice(0, 80), date: new Date().toISOString().slice(0, 10) });
-    save(); renderLedger(); renderPlanCards();
-    toast(`Logged ${fmt(pick.amount)} to ${TYPE_LABEL[type]}`);
+  // ---------- 5. when to give ----------
+  const NIGHTS = P.NIGHTS;
+  function nightDate(n) {
+    const start = localDate(state.settings.ramadanStart);
+    if (!start) return null;
+    const d = new Date(start); d.setDate(d.getDate() + n - 2); // night n begins the evening before fast n
+    return d;
   }
-
-  function renderPlanPrefs() {
-    const ta = $('#plan-text');
-    if (ta && document.activeElement !== ta) ta.value = state.plan.text || '';
-    const countries = QUICK_COUNTRIES.concat(state.plan.countries.filter((c) => !QUICK_COUNTRIES.includes(c)));
-    $('#plan-causes').innerHTML = Object.keys(P.CAUSES).map((k) =>
-      `<button class="chip ${state.plan.causes.includes(k) ? 'on' : ''}" data-action="plan-cause" data-value="${k}" aria-pressed="${state.plan.causes.includes(k)}">${esc(P.CAUSES[k])}</button>`).join('');
-    $('#plan-countries').innerHTML = countries.map((k) =>
-      `<button class="chip ${state.plan.countries.includes(k) ? 'on' : ''}" data-action="plan-country" data-value="${esc(k)}" aria-pressed="${state.plan.countries.includes(k)}">${esc(P.COUNTRY_NAMES[k] || k)}</button>`).join('');
+  function plannedGifts() {
+    // { night -> [{ itemId, campaign, type, amount }] }
+    const map = {}; NIGHTS.forEach((n) => { map[n] = []; });
+    state.cart.forEach((i) => {
+      const amt = num(i.amount);
+      if (!amt) return;
+      if (i.type === 'fitr') { map[21].push({ itemId: i.id, campaign: i.campaign, type: i.type, amount: amt }); return; }
+      P.nightSchedule(amt).forEach((row) => { if (row.amount > 0) map[row.night].push({ itemId: i.id, campaign: i.campaign, type: i.type, amount: row.amount }); });
+    });
+    return map;
   }
-
-  function renderPlanCards() {
-    const wrap = $('#plan-cards');
-    const rem = remainingByType();
-    const built = state.plan.built || {};
-    const types = PLAN_TYPES.filter((t) => built[t] && built[t].picks && (built[t].picks.length || built[t].note));
-    if (!PLAN_TYPES.some((t) => rem[t] > 0) && !types.length) {
-      wrap.innerHTML = `<div class="card"><h3>Nothing left to give</h3><p class="muted">Work out what you owe first, or check your ledger.</p><a class="btn primary" href="#ledger">Go to my ledger</a></div>`;
-      $('#plan-timing').innerHTML = '';
+  function renderSchedule() {
+    const nights = state.schedule.mode !== 'now';
+    $('#schedule-head').innerHTML = `<h2>How would you like to give?</h2>
+      <div class="mode">
+        <button class="${nights ? 'on' : ''}" data-action="mode" data-value="nights" aria-pressed="${nights}"><b>Last 10 nights</b>Spread over nights 21 to 29</button>
+        <button class="${nights ? '' : 'on'}" data-action="mode" data-value="now" aria-pressed="${!nights}"><b>All at once</b>Give everything in one go</button>
+      </div>
+      ${nights && state.cart.length ? '<div class="night-foot"><span class="muted small">Get a reminder on your phone each night.</span><button class="btn small" data-action="calendar">Add reminders to my calendar</button></div>' : ''}`;
+    if (!state.cart.length) {
+      $('#schedule-list').innerHTML = '<div class="card"><p class="muted">Your giving cart is empty.</p><a class="btn primary" href="#cart">Go to my cart</a></div>';
       return;
     }
-    if (!types.length) { wrap.innerHTML = ''; $('#plan-timing').innerHTML = ''; return; }
-
-    const stale = types.some((t) => {
-      const plan = built[t];
-      const givenSum = plan.picks.filter((p) => p.given).reduce((s, p) => s + p.amount, 0);
-      return Math.abs((rem[t] || 0) - (plan.amount - givenSum)) > 0.01;
-    }) || PLAN_TYPES.some((t) => rem[t] > 0 && !built[t]);
-
-    wrap.innerHTML = (stale ? `<div class="card stale"><b>Your amounts have changed since this plan.</b> <button class="btn small primary" data-action="make-plan">Make it again</button></div>` : '') +
-      types.map((t) => {
-        const plan = built[t];
-        const locked = plan.picks.some((p) => p.given);
-        return `<div class="card plan-card">
-          <div class="card-head"><h3>${TYPE_LABEL[t]} · ${fmt(plan.amount)}</h3><span class="pill">${plan.picks.length} campaign${plan.picks.length === 1 ? '' : 's'}</span></div>
-          <p class="muted small">${t === 'zakat' || t === 'fitr' ? 'Zakat-verified campaigns only.' : 'Feeding campaigns only.'}${t === 'fitr' ? ' Give it before the Eid prayer.' : ''}</p>
-          ${plan.note ? `<p class="note">${esc(plan.note)}</p>` : ''}
-          ${plan.picks.map((p, i) => {
-            const c = p.campaign;
-            const pct = c.goal ? Math.min(100, Math.round((c.raised / c.goal) * 100)) : 0;
-            return `<div class="pick ${p.given ? 'given' : ''}">
-              <div class="pick-main">
-                <div class="pick-amt">${fmt(p.amount)}<span>${p.pct}%</span></div>
-                <div>
-                  <h4>${esc(c.title)}</h4>
-                  <div class="org">${esc(c.org)}${c.currency && c.currency !== 'USD' ? ` · raises in ${esc(c.currency)}` : ''}</div>
-                  <ul class="why">${p.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
-                  ${c.goal ? `<div class="bar thin"><i style="width:${pct}%"></i></div><div class="org">${esc(R.fmt(c.raised, c.currency))} of ${esc(R.fmt(c.goal, c.currency))}</div>` : ''}
-                </div>
-              </div>
-              ${plan.picks.length > 1 && !locked ? `<label class="slider"><span class="sr">Share for ${esc(c.title)}</span><input type="range" min="0" max="100" step="5" value="${Math.round(p.pct)}" data-slider="${t}:${i}" /></label>` : ''}
-              <div class="pick-actions">
-                ${p.given ? '<span class="done-tag">Given ✓ logged in your ledger</span>' : `
-                <a class="btn primary small" href="${esc(safeLink(c.url))}" target="_blank" rel="noopener">Give ${fmt(p.amount)} on LaunchGood ↗</a>
-                <button class="btn small" data-action="plan-given" data-type="${t}" data-index="${i}">Mark as given</button>
-                ${locked ? '' : `<button class="link small" data-action="plan-swap" data-type="${t}" data-index="${i}">Swap campaign</button>`}`}
-              </div>
-            </div>`;
-          }).join('')}
+    const given = new Set(state.payments.filter((p) => p.scheduled).map((p) => p.scheduled));
+    if (nights) {
+      const map = plannedGifts();
+      $('#schedule-list').innerHTML = NIGHTS.filter((n) => map[n].length).map((n) => {
+        const d = nightDate(n);
+        const total = r2(map[n].reduce((s, g) => s + g.amount, 0));
+        const done = given.has('night-' + n);
+        return `<div class="card night ${done ? 'given' : ''}">
+          <div class="night-head"><h2>Night ${n}</h2>${n % 2 ? '<span class="star">Odd night ★</span>' : ''}<span class="when">${d ? esc(d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + ' evening (expected)' : ''}</span></div>
+          ${map[n].map((g) => `<div class="gift"><div><div class="t">${esc(g.campaign.title)}</div><div class="k">${LABEL[g.type]}</div></div><span class="a">${fmt(g.amount)}</span>
+            <a class="btn small primary" href="${esc(safeLink(g.campaign.url))}" target="_blank" rel="noopener">Give</a></div>`).join('')}
+          <div class="night-foot"><b>${fmt(total)}</b>${done
+            ? `<span><span class="done-tag">Given ✓</span> <button class="link" data-action="night-undo" data-night="${n}">Undo</button></span>`
+            : `<button class="btn small" data-action="night-given" data-night="${n}">Mark night ${n} as given</button>`}</div>
         </div>`;
-      }).join('') +
-      (state.plan.sample ? '<p class="source-note">Some plans use sample campaigns because LaunchGood couldn’t be reached.</p>' : '');
-    renderPlanTiming();
-  }
-
-  function renderPlanTiming() {
-    const built = state.plan.built || {};
-    const spread = PLAN_TYPES.filter((t) => t !== 'fitr' && built[t] && built[t].picks.length);
-    const el = $('#plan-timing');
-    if (!PLAN_TYPES.some((t) => built[t] && built[t].picks.length)) { el.innerHTML = ''; return; }
-    const nights = state.plan.timing === 'nights';
-    let table = '';
-    if (nights && spread.length) {
-      const cols = spread.map((t) => ({ t, rows: P.nightSchedule(built[t].amount) }));
-      table = `<div class="scroll"><table class="nights"><thead><tr><th>Night</th>${cols.map((c) => `<th>${TYPE_LABEL[c.t]}</th>`).join('')}<th>Total</th></tr></thead><tbody>
-        ${P.NIGHTS.map((n, i) => {
-          const total = cols.reduce((s, c) => s + c.rows[i].amount, 0);
-          return `<tr class="${n % 2 ? 'odd' : ''}"><td>${n}${n % 2 ? ' ★' : ''}</td>${cols.map((c) => `<td>${fmt(c.rows[i].amount)}</td>`).join('')}<td><b>${fmt(total)}</b></td></tr>`;
-        }).join('')}</tbody></table></div>
-        <p class="note">★ Odd nights get double — Laylat al-Qadr is most likely on one of them. Each night, give to the same campaigns in the same shares as your plan. ${built.fitr ? 'Zakat al-Fitr isn’t spread: give it in one go, before the Eid prayer.' : ''} ${built.zakat ? 'Zakat that is already due shouldn’t wait long — spreading it over these nights is fine once Ramadan has started.' : ''} LaunchGood’s Ramadan Challenge can automate nightly giving.</p>`;
+      }).join('');
+    } else {
+      $('#schedule-list').innerHTML = `<div class="card">${state.cart.filter((i) => num(i.amount)).map((i) => {
+        const done = given.has('item-' + i.id);
+        return `<div class="gift"><div><div class="t">${esc(i.campaign.title)}</div><div class="k">${LABEL[i.type]}</div></div><span class="a">${fmt(num(i.amount))}</span>
+          ${done ? `<span><span class="done-tag">Given ✓</span> <button class="link" data-action="item-undo" data-id="${esc(i.id)}">Undo</button></span>`
+                 : `<span><a class="btn small primary" href="${esc(safeLink(i.campaign.url))}" target="_blank" rel="noopener">Give</a> <button class="btn small" data-action="item-given" data-id="${esc(i.id)}">Mark as given</button></span>`}</div>`;
+      }).join('')}</div>`;
     }
-    el.innerHTML = `<div class="card">
-      <h3>When to give</h3>
-      <div class="seg" role="group" aria-label="When to give">
-        <button class="${nights ? '' : 'on'}" data-action="plan-timing" data-value="now" aria-pressed="${!nights}">Give now</button>
-        <button class="${nights ? 'on' : ''}" data-action="plan-timing" data-value="nights" aria-pressed="${nights}">Spread over the last 10 nights</button>
-      </div>
-      ${nights ? (spread.length ? table : '<p class="note">Only Zakat al-Fitr is left, and it isn’t spread: give it before the Eid prayer.</p>') : '<p class="note">Give each amount now, with the buttons above.</p>'}
-    </div>`;
+  }
+  function markNight(n) {
+    const map = plannedGifts();
+    (map[n] || []).forEach((g) => state.payments.push({ id: uid(), type: g.type, amount: g.amount, where: 'LaunchGood', scheduled: 'night-' + n, date: new Date().toISOString().slice(0, 10) }));
+    save(); renderSchedule(); renderBar(); toast(`Night ${n} marked as given. May Allah accept it.`);
+  }
+  function undoNight(n) { state.payments = state.payments.filter((p) => p.scheduled !== 'night-' + n); save(); renderSchedule(); renderBar(); }
+  function markItem(id) {
+    const i = state.cart.find((x) => x.id === id);
+    if (!i) return;
+    state.payments.push({ id: uid(), type: i.type, amount: num(i.amount), where: 'LaunchGood', scheduled: 'item-' + id, date: new Date().toISOString().slice(0, 10) });
+    save(); renderSchedule(); renderBar(); toast('Marked as given. May Allah accept it.');
+  }
+  function undoItem(id) { state.payments = state.payments.filter((p) => p.scheduled !== 'item-' + id); save(); renderSchedule(); renderBar(); }
+
+  function downloadCalendar() {
+    const map = plannedGifts();
+    const pad = (x) => String(x).padStart(2, '0');
+    const stamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+    const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const now = new Date();
+    const utc = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Settled//Ramadan giving//EN', 'CALSCALE:GREGORIAN'];
+    NIGHTS.filter((n) => map[n].length).forEach((n) => {
+      const d = nightDate(n); if (!d) return;
+      d.setHours(20, 0, 0, 0);
+      const end = new Date(d); end.setHours(21);
+      const total = r2(map[n].reduce((s, g) => s + g.amount, 0));
+      const desc = map[n].map((g) => `${fmt(g.amount)} · ${g.campaign.title} (${LABEL[g.type]}) ${safeLink(g.campaign.url)}`).join('\n');
+      lines.push('BEGIN:VEVENT', `UID:settled-night-${n}-${utc}@settled`, `DTSTAMP:${utc}`, `DTSTART:${stamp(d)}`, `DTEND:${stamp(end)}`,
+        `SUMMARY:${icsEsc(`Night ${n} giving: ${fmt(total)}`)}`, `DESCRIPTION:${icsEsc(desc)}`,
+        'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(`Night ${n} giving`)}`, 'END:VALARM', 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'settled-last-10-nights.ics';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Open the file to add the reminders to your calendar', 3500);
   }
 
-  function renderPlan() {
-    renderPlanPrefs();
-    renderPlanCards();
+  // ---------- 6. done ----------
+  function renderDone() {
+    const o = owed();
+    const p = paid(true);
+    const totalOwed = sum(o);
+    const left = sum(leftBy(true));
+    const given = r2(totalOwed - left);
+    const mark = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#4AA567"/><path d="M10 16.5l4 4 8-9" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    let html;
+    if (!totalOwed) {
+      html = `<div class="card done-hero"><h1>Nothing owed yet</h1><p class="lede">Start by working out what you owe.</p><div class="done-actions"><a class="btn primary" href="#start">Start</a></div></div>`;
+    } else if (left === 0) {
+      html = `<div class="card done-hero">${mark}<h1>Your Ramadan dues are settled</h1><p class="lede">May Allah accept it from you.${p.sadaqah ? ` Plus ${fmt(p.sadaqah)} of extra charity.` : ''}</p>
+        <div class="done-actions"><button class="btn primary big" data-action="share">Share that I’m settled</button></div>
+        <p class="muted small" style="margin-top:12px">Your share message has no amounts in it.</p></div>`;
+    } else {
+      const inCart = sum(cartBy());
+      html = `<div class="card done-hero">${mark}<h1>Your giving plan is ready</h1>
+        <p class="lede">${state.cart.length ? 'Give on each night in your schedule and tap “Mark as given”. You’ll see “Settled” when everything is given.' : 'Add campaigns to your cart to finish your plan.'}</p>
+        <div class="sum-grid"><div><b>${fmt(totalOwed)}</b>Owed</div><div><b>${fmt(given)}</b>Given so far</div><div><b>${fmt(left)}</b>Still to give</div></div>
+        ${inCart < sum(leftBy(false)) - 0.005 ? `<p class="note-line">Your cart covers ${fmt(inCart)} of ${fmt(sum(leftBy(false)))}. <a href="#cart">Add more</a></p>` : ''}
+        <div class="done-actions"><a class="btn primary" href="#schedule">See my schedule</a>${state.cart.length ? '<button class="btn" data-action="calendar">Add reminders to my calendar</button>' : ''}</div></div>`;
+    }
+    $('#done-body').innerHTML = html;
   }
 
-  // ---------- share ----------
   async function share() {
-    const text = 'My Ramadan dues are settled ✓ Zakat, Zakat al-Fitr and missed fasts — all worked out and paid. Work out yours in 3 minutes:';
+    const text = 'My Ramadan dues are settled ✓ Zakat, Zakat al-Fitr and missed fasts, all worked out and given. Work out yours:';
     const url = location.origin + location.pathname;
     try {
       if (navigator.share) { await navigator.share({ title: 'Settled', text, url }); return; }
       await navigator.clipboard.writeText(`${text} ${url}`);
-      toast('Copied — paste it anywhere');
-    } catch (e) { /* user cancelled */ }
+      toast('Copied. Paste it anywhere.');
+    } catch (e) { /* cancelled */ }
   }
 
   // ---------- misc ----------
   let toastTimer;
   function toast(msg, ms) {
     const t = $('#toast');
-    t.textContent = msg;
-    t.classList.add('show');
+    t.textContent = msg; t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2200);
-  }
-
-  function renderAll(full) {
-    if (full) { renderGoldList(); renderFastList(); }
-    renderApplies();
-    renderQuick();
-    renderZakat();
-    renderGoldValues();
-    renderFitr();
-    renderFastVerdicts();
-    renderFastsResult();
-    renderLedger();
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2400);
   }
 
   window.addEventListener('hashchange', route);
-  hydrateInputs();
-  syncEligible();
-  renderAll(true);
+  hydrate();
   route();
 })();
