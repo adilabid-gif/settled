@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Settled — know what you owe this Ramadan</title>
+  <meta name="claude:search" content="A Ramadan obligations helper that works out Zakat, Zakat al-Fitr, Fidya and Kaffarah in plain words. People enter what they own and why they missed fasts, see where scholars differ, log payments made anywhere in one ledger, and pay the rest through charity campaigns. Calm green and cream design with a dark result panel; similar to a Zakat calculator with a giving tracker." />
+  <meta name="description" content="Work out your Zakat, Zakat al-Fitr, Fidya and Kaffarah in plain words, track what you've paid anywhere, and pay the rest." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230f5e4f'/%3E%3Cpath d='M10 16.5l4 4 8-9' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#start" aria-label="Settled home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15"/><path d="M10 16.5l4 4 8-9"/></svg>
+      </span>
+      <span class="brand-name">Settled</span>
+    </a>
+    <span class="privacy-chip" title="Nothing you enter leaves this device">🔒 Saved only on this device</span>
+  </header>
+
+  <nav class="steps" aria-label="Steps">
+    <a href="#start" data-step="start">Start</a>
+    <a href="#zakat" data-step="zakat">Zakat</a>
+    <a href="#fitr" data-step="fitr">Zakat al-Fitr</a>
+    <a href="#fasts" data-step="fasts">Missed fasts</a>
+    <a href="#ledger" data-step="ledger">My ledger <span class="nav-badge" id="nav-remaining"></span></a>
+    <a href="#plan" data-step="plan">My plan</a>
+  </nav>
+
+  <main id="app">
+    <!-- START -->
+    <section class="view" id="view-start">
+      <div class="hero">
+        <p class="eyebrow">Ramadan, sorted</p>
+        <h1>What do I owe this Ramadan?</h1>
+        <p class="lede">Zakat, Zakat al-Fitr, Fidya and Kaffarah, worked out in plain words. Log what you’ve already given, anywhere. Pay the rest. Be done.</p>
+      </div>
+
+      <div class="card applies" id="applies">
+        <div class="card-head">
+          <h2>What applies to me?</h2>
+          <span class="pill">4 quick questions</span>
+        </div>
+        <p class="muted small">Answer these and Settled only shows the steps you need. Skip any you’re not sure about.</p>
+        <div class="q-list">
+          <div class="q"><span id="q-wealth-text">Do your cash, savings, gold and investments add up to more than the nisab?</span>
+            <div class="seg" role="group" aria-label="Wealth above nisab"><button data-action="applies" data-key="wealth" data-value="yes">Yes</button><button data-action="applies" data-key="wealth" data-value="no">No</button><button data-action="applies" data-key="wealth" data-value="">Not sure</button></div></div>
+          <div class="q"><span>Do you own any gold or silver, including jewellery?</span>
+            <div class="seg" role="group" aria-label="Own gold or silver"><button data-action="applies" data-key="gold" data-value="yes">Yes</button><button data-action="applies" data-key="gold" data-value="no">No</button><button data-action="applies" data-key="gold" data-value="">Not sure</button></div></div>
+          <div class="q"><span>Did you miss or break any fasts, this Ramadan or last year’s that you haven’t made up?</span>
+            <div class="seg" role="group" aria-label="Missed fasts"><button data-action="applies" data-key="fasts" data-value="yes">Yes</button><button data-action="applies" data-key="fasts" data-value="no">No</button><button data-action="applies" data-key="fasts" data-value="">Not sure</button></div></div>
+          <div class="q"><span>How many people are in your household, including children? <small class="muted">Zakat al-Fitr is due for each of them.</small></span>
+            <div class="stepper small-stepper"><button class="round" data-action="people-minus" aria-label="One fewer person">−</button><div><output id="applies-people">1</output></div><button class="round" data-action="people-plus" aria-label="One more person">+</button></div></div>
+        </div>
+        <p class="applies-sum" id="applies-sum"></p>
+      </div>
+
+      <div class="card quick">
+        <div class="card-head">
+          <h2>60-second estimate</h2>
+          <span class="pill">3 questions</span>
+        </div>
+        <div class="grid-3">
+          <label class="field">
+            <span>Cash and savings, roughly</span>
+            <div class="money"><span>$</span><input inputmode="decimal" data-path="quick.savings" placeholder="12,000" /></div>
+          </label>
+          <label class="field">
+            <span>Gold, shares or other investments, roughly</span>
+            <div class="money"><span>$</span><input inputmode="decimal" data-path="quick.extras" placeholder="0" /></div>
+          </label>
+          <label class="field">
+            <span>People in your household</span>
+            <input inputmode="numeric" data-path="quick.people" placeholder="4" />
+          </label>
+        </div>
+        <div class="quick-result" id="quick-result"></div>
+        <div class="actions">
+          <a class="btn primary" href="#zakat" id="start-next">Work it out properly →</a>
+          <a class="btn ghost" href="#fasts" id="start-fasts">I missed some fasts</a>
+        </div>
+      </div>
+
+      <div class="feature-row">
+        <div class="feature"><b>Plain answers to the hard cases.</b> Jewellery, 401(k)s, shares, missed fasts. Where scholars differ, you see the options and choose.</div>
+        <div class="feature"><b>Counts what you gave anywhere.</b> Money sent to family, the masjid box, LaunchGood. One ledger, one progress bar.</div>
+        <div class="feature"><b>Pay the rest in one tap.</b> Each obligation goes to the right kind of LaunchGood campaign.</div>
+      </div>
+
+      <details class="card settings" id="settings">
+        <summary><b>Today’s values and your school of thought</b> <span class="muted">— check these once</span></summary>
+        <div class="grid-3">
+          <label class="field">
+            <span>School of thought</span>
+            <select data-path="settings.school">
+              <option value="unsure">Not sure — show me the cautious option</option>
+              <option value="hanafi">Hanafi</option>
+              <option value="shafii">Shafi'i</option>
+              <option value="maliki">Maliki</option>
+              <option value="hanbali">Hanbali</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Gold price per gram (24k)</span>
+            <div class="money"><span>$</span><input inputmode="decimal" data-path="settings.goldPerGram" /></div>
+          </label>
+          <label class="field">
+            <span>Silver price per gram</span>
+            <div class="money"><span>$</span><input inputmode="decimal" data-path="settings.silverPerGram" /></div>
+          </label>
+          <label class="field">
+            <span>Zakat al-Fitr per person</span>
+            <div class="money"><span>$</span><input inputmode="decimal" data-path="settings.fitrPerPerson" /></div>
+            <small>Use the amount your local masjid announces.</small>
+          </label>
+          <label class="field">
+            <span>Fidya per day (one person’s meals)</span>
+            <div class="money"><span>$</span><input inputmode="decimal" data-path="settings.fidyaPerDay" /></div>
+          </label>
+          <label class="field">
+            <span>Expected Eid al-Fitr date</span>
+            <input type="date" data-path="settings.eidDate" />
+            <small>Depends on the moon sighting. Update it when your masjid announces.</small>
+          </label>
+        </div>
+        <p class="note">Default prices are spot prices from 10 Dec 2026 (gold $3,735.93/oz, silver $44.48/oz). Prices move every day, so check today’s before you rely on the result. Default Zakat al-Fitr ($10) and Fidya ($15) are the Fiqh Council of North America’s 2026 amounts; use your masjid’s if different.</p>
+      </details>
+    </section>
+
+    <!-- ZAKAT -->
+    <section class="view" id="view-zakat">
+      <div class="section-head">
+        <p class="eyebrow">Step 1</p>
+        <h1>Zakat on your wealth</h1>
+        <p class="lede">2.5% of what you own, if it has stayed above the nisab for a lunar year. Fill in what applies — skip the rest.</p>
+      </div>
+
+      <div class="two-col">
+        <div class="stack">
+          <div class="card">
+            <h3>Which nisab?</h3>
+            <p class="muted small">The nisab is the minimum you must own before Zakat is due. Gold prices have risen a lot, so the two standards are now far apart.</p>
+            <div class="choice-cards" id="nisab-cards"></div>
+          </div>
+
+          <div class="card">
+            <h3>Cash and money</h3>
+            <div class="grid-2">
+              <label class="field"><span>Cash and bank accounts</span><div class="money"><span>$</span><input inputmode="decimal" data-path="zakat.cash" /></div></label>
+              <label class="field"><span>Money owed to you that you expect back</span><div class="money"><span>$</span><input inputmode="decimal" data-path="zakat.owedToYou" /></div></label>
+              <label class="field"><span>Crypto</span><div class="money"><span>$</span><input inputmode="decimal" data-path="zakat.crypto" /></div></label>
+              <label class="field"><span>Business stock for sale</span><div class="money"><span>$</span><input inputmode="decimal" data-path="zakat.businessStock" /></div></label>
+            </div>
+          </div>
+
+          <div class="card" id="gold-card">
+            <div class="card-head"><h3>Gold and jewellery</h3><button class="btn small" data-action="add-gold">+ Add an item</button></div>
+            <p class="muted small">No need for a jeweller. Enter the weight and karat (it’s usually stamped: 24, 22, 21, 18 or 14).</p>
+            <div id="gold-list"></div>
+            <div class="explain" id="jewellery-explain"></div>
+            <label class="field inline"><span>Silver you own (grams)</span><input inputmode="decimal" data-path="zakat.silverGrams" /></label>
+          </div>
+
+          <div class="card">
+            <h3>Shares and funds</h3>
+            <label class="field"><span>Market value today</span><div class="money"><span>$</span><input inputmode="decimal" data-path="zakat.shares" /></div></label>
+            <div class="radio-list">
+              <label><input type="radio" name="sharesMethod" value="full" data-path="zakat.sharesMethod" /> <span><b>Full value</b> — required for shares you trade, and the cautious choice.</span></label>
+              <label><input type="radio" name="sharesMethod" value="proxy30" data-path="zakat.sharesMethod" /> <span><b>30% of value</b> — for long-term holdings, a scholar-approved estimate of the companies’ own zakatable assets.</span></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Retirement — 401(k), IRA, pension</h3>
+            <div class="grid-2">
+              <label class="field"><span>Balance</span><div class="money"><span>$</span><input inputmode="decimal" data-path="zakat.retirement" /></div></label>
+              <label class="field"><span>Penalty + tax if you withdrew today</span><div class="money"><input inputmode="decimal" data-path="zakat.retirementPenaltyPct" /><span>%</span></div></label>
+            </div>
+            <div class="radio-list">
+              <label><input type="radio" name="retirementMethod" value="accessible" data-path="zakat.retirementMethod" /> <span><b>What I could take out today</b> — balance minus penalty and tax. A common North American position.</span></label>
+              <label><input type="radio" name="retirementMethod" value="full" data-path="zakat.retirementMethod" /> <span><b>The full balance</b> — the cautious choice.</span></label>
+              <label><input type="radio" name="retirementMethod" value="later" data-path="zakat.retirementMethod" /> <span><b>Nothing until I can access it</b> — then Zakat for every past year. Held by some scholars.</span></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>What you owe now</h3>
+            <label class="field"><span>Debts due now (this month’s bills, credit card balance, loan payment due)</span><div class="money"><span>$</span><input inputmode="decimal" data-path="zakat.debtsDueNow" /></div></label>
+            <div class="radio-list">
+              <label><input type="radio" name="hawl" value="yes" data-path="zakat.hawl" /> <span>My wealth has been above the nisab for a full lunar year</span></label>
+              <label><input type="radio" name="hawl" value="no" data-path="zakat.hawl" /> <span>Not yet — or I’m not sure (I can still pay early)</span></label>
+            </div>
+          </div>
+        </div>
+
+        <aside class="result-panel" id="zakat-result" aria-live="polite"></aside>
+      </div>
+      <div class="actions end"><a class="btn primary" href="#fitr">Next: Zakat al-Fitr →</a></div>
+    </section>
+
+    <!-- FITR -->
+    <section class="view" id="view-fitr">
+      <div class="section-head">
+        <p class="eyebrow">Step 2</p>
+        <h1>Zakat al-Fitr</h1>
+        <p class="lede">A small amount for every person in your household — including children — so everyone can celebrate Eid. Pay it before the Eid prayer; earlier in Ramadan is better so it reaches families in time.</p>
+      </div>
+      <div class="card fitr-card">
+        <div class="stepper">
+          <button class="round" data-action="people-minus" aria-label="One fewer person">−</button>
+          <div><output id="people-out">0</output><span>people</span></div>
+          <button class="round" data-action="people-plus" aria-label="One more person">+</button>
+        </div>
+        <p class="muted center" id="fitr-rate"></p>
+        <div class="big-number" id="fitr-due"></div>
+        <div class="countdown" id="fitr-countdown"></div>
+        <p class="note center">The head of the household usually pays for everyone they support.</p>
+      </div>
+      <div class="actions end"><a class="btn primary" href="#fasts" id="fitr-next">Next: missed fasts →</a></div>
+    </section>
+
+    <!-- FASTS -->
+    <section class="view" id="view-fasts">
+      <div class="section-head">
+        <p class="eyebrow">Step 3</p>
+        <h1>Missed or broken fasts</h1>
+        <p class="lede">Most missed fasts just need making up — no payment. Fidya and Kaffarah are for specific cases, and they are very different amounts. Tell us why, and we’ll tell you which applies.</p>
+      </div>
+      <div class="two-col">
+        <div class="stack">
+          <div class="card">
+            <div class="card-head"><h3>Your missed fasts</h3><button class="btn small" data-action="add-fast">+ Add</button></div>
+            <div id="fast-list"></div>
+            <p class="muted small" id="fast-empty">No missed fasts? Great — skip ahead.</p>
+          </div>
+          <div class="card" id="makeup-card" hidden></div>
+          <div class="card" id="kaffarah-card" hidden>
+            <h3>About Kaffarah</h3>
+            <p>Kaffarah is <b>fasting 60 days in a row</b> for each fast. Feeding 60 people is only for someone who genuinely can’t fast them.</p>
+            <label class="check"><input type="checkbox" data-path="fasts.cannotFast60" /> <span>I can’t fast 60 days in a row, so I’ll feed 60 people instead</span></label>
+          </div>
+        </div>
+        <aside class="result-panel" id="fasts-result" aria-live="polite"></aside>
+      </div>
+      <div class="actions end"><a class="btn primary" href="#ledger">See my ledger →</a></div>
+    </section>
+
+    <!-- LEDGER -->
+    <section class="view" id="view-ledger">
+      <div class="section-head">
+        <p class="eyebrow">Step 4</p>
+        <h1>My Ramadan ledger</h1>
+        <p class="lede">Everything you owe, everything you’ve given — wherever you gave it.</p>
+      </div>
+
+      <div class="card total-card" id="total-card"></div>
+      <div class="ledger-grid" id="ledger-rows"></div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>Log a payment</h3>
+          <p class="muted small">Gave to family, your masjid or a charity outside LaunchGood? Add it here so it counts.</p>
+          <form id="pay-form" class="grid-2">
+            <label class="field"><span>What was it for?</span>
+              <select name="type">
+                <option value="zakat">Zakat</option>
+                <option value="fitr">Zakat al-Fitr</option>
+                <option value="fidya">Fidya</option>
+                <option value="kaffarah">Kaffarah</option>
+                <option value="sadaqah">General charity (sadaqah)</option>
+              </select>
+            </label>
+            <label class="field"><span>Amount</span><div class="money"><span>$</span><input name="amount" inputmode="decimal" required /></div></label>
+            <label class="field"><span>Where</span>
+              <select name="where">
+                <option>LaunchGood</option>
+                <option>Family or someone I know</option>
+                <option>My masjid</option>
+                <option>Another charity</option>
+              </select>
+            </label>
+            <label class="field"><span>Note (optional)</span><input name="note" maxlength="80" placeholder="e.g. Sent to aunt in Lahore" /></label>
+            <label class="check span-2" id="eligible-check"><input type="checkbox" name="eligible" /> <span>The person or charity can receive Zakat (e.g. a family member in need who isn’t your parent, child or spouse)</span></label>
+            <div class="span-2"><button class="btn primary" type="submit">Add to ledger</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <h3>Payments</h3>
+          <ul class="payments" id="payments"></ul>
+        </div>
+      </div>
+
+      <div id="pay-rest"></div>
+
+      <details class="card how">
+        <summary><b>How we calculate</b></summary>
+        <ul>
+          <li><b>Zakat:</b> 2.5% of net zakatable wealth (after debts due now) held for a lunar year, if it is at or above the nisab: 85 g of gold or 612.36 g of silver, the values in LaunchGood’s Zakat guide.</li>
+          <li><b>Jewellery:</b> Hanafi scholars count worn gold jewellery; Shafi’i, Maliki and Hanbali scholars don’t, if it is worn regularly and within what is customary.</li>
+          <li><b>Retirement accounts:</b> scholars differ — you choose between what you could withdraw today, the full balance, or paying once you can access it.</li>
+          <li><b>Long-term shares:</b> 30% of market value is used by some scholars as an estimate of the companies’ zakatable assets; full value is the cautious choice.</li>
+          <li><b>Zakat al-Fitr:</b> one fixed amount per person, before the Eid prayer.</li>
+          <li><b>Fidya:</b> feeding one person per day, only for fasts you can’t make up. <b>Kaffarah:</b> fasting 60 days in a row, or feeding 60 people if you can’t.</li>
+        </ul>
+        <p class="note">Settled follows mainstream published positions and shows where they differ. For complex cases — business partnerships, property for rent, inherited wealth — please check with a scholar you trust.</p>
+      </details>
+    </section>
+
+    <!-- PLAN -->
+    <section class="view" id="view-plan">
+      <div class="section-head">
+        <p class="eyebrow">Step 5</p>
+        <h1>My giving plan</h1>
+        <p class="lede">Tell us what you care about. Settled splits what’s left across a few LaunchGood campaigns and tells you why it picked each one. You can change anything.</p>
+      </div>
+      <div class="card">
+        <label class="field"><span>What do you care about?</span>
+          <textarea id="plan-text" rows="2" maxlength="300" placeholder="e.g. orphans and food, mostly Sudan and Gaza"></textarea>
+        </label>
+        <div class="actions"><button class="btn small" data-action="plan-read">Pick these out for me</button></div>
+        <p class="muted small" style="margin-bottom:6px">Causes</p>
+        <div class="chips" id="plan-causes"></div>
+        <p class="muted small" style="margin:12px 0 6px">Places</p>
+        <div class="chips" id="plan-countries"></div>
+        <div class="actions"><button class="btn primary" data-action="make-plan">Make my plan →</button></div>
+        <p class="note">Rules Settled always follows: Zakat and Zakat al-Fitr only go to Zakat-verified campaigns; Fidya and Kaffarah only to feeding campaigns. Paid or sponsored placement is never used to choose.</p>
+      </div>
+      <div id="plan-cards"></div>
+      <div id="plan-timing"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Built for BuildGood, the Ramadan buildathon. Not a fatwa — a helper. Nothing you type is sent anywhere.</p>
+    <button class="link" data-action="reset">Clear my data</button>
+  </footer>
+
+  <a class="mobile-due" id="mobile-due" href="#zakat-result"></a>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="rules.js"></script>
+  <script src="planner.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
