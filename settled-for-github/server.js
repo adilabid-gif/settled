@@ -2,7 +2,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { searchCampaigns, configured } = require('./lg-adapter');
+const { searchCampaigns, configured, status } = require('./lg-adapter');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -25,7 +25,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (url.pathname === '/api/health') {
-    return send(res, 200, { ok: true, launchgoodApi: configured() ? 'configured' : 'sample data' });
+    return send(res, 200, { ok: true, launchgoodApi: configured() ? 'configured' : 'sample data', ...status() });
   }
 
   if (url.pathname === '/api/campaigns') {

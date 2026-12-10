@@ -10,7 +10,7 @@
  *   LG_API_BASE       optional, default https://api2.launchgood.com
  *
  * How it works:
- *   1. Swaps the client ID + secret for a 15-minute access token (POST /oauth/token, client_credentials),
+ *   1. Swaps the client ID + secret (HTTP Basic) for a 15-minute access token (POST /oauth/token),
  *      keeps it in memory and gets a new one shortly before it expires.
  *   2. Calls GET /campaigns with the right filters for each obligation.
  *   3. Keeps results for 10 minutes so the app stays well under the 1,000 requests/hour limit.
@@ -21,7 +21,6 @@
 const SAMPLE = require('./public/sample-campaigns.json');
 
 const DEFAULT_BASE = 'https://api2.launchgood.com';
-const SCOPE = 'campaigns:read';
 const RESULT_TTL_MS = 10 * 60 * 1000;
 const TOKEN_MARGIN_MS = 60 * 1000;
 const SHOW = 6;
@@ -36,33 +35,67 @@ const MATCH = {
   sadaqah: { zakatVerified: false, categories: [], sort: 'almost_funded' },
 };
 
+// Trim stray spaces or line breaks that often sneak in when pasting secrets.
+const env = (k) => (process.env[k] || '').trim();
+
 function configured() {
-  return Boolean(process.env.LG_CLIENT_ID && process.env.LG_CLIENT_SECRET);
+  return Boolean(env('LG_CLIENT_ID') && env('LG_CLIENT_SECRET'));
+}
+
+// The last error, safe to show (never contains the secret or the token). Shown at /api/health.
+let lastError = null;
+function setError(msg) {
+  lastError = { message: msg, at: new Date().toISOString() };
+  console.error('[lg-adapter]', msg);
+}
+function status() {
+  return { lastError, tokenCached: Boolean(token), base: apiBase() };
+}
+
+// Read a short, safe description from an error response: only the error code/message fields.
+async function errorDetail(res) {
+  try {
+    const j = await res.json();
+    const parts = [j.error, j.error_description, j.message, j.code, j.title, j.detail]
+      .filter((x) => typeof x === 'string')
+      .map((x) => x.slice(0, 200));
+    return parts.length ? parts.join(' | ') : '';
+  } catch (e) {
+    return '';
+  }
 }
 
 function apiBase() {
-  return (process.env.LG_API_BASE || DEFAULT_BASE).replace(/\/$/, '');
+  return (env('LG_API_BASE') || DEFAULT_BASE).replace(/\/$/, '');
 }
 
 // ---------- access token ----------
 let token = null; // { value, expiresAt }
 
-async function getToken(now = Date.now()) {
-  if (token && now < token.expiresAt - TOKEN_MARGIN_MS) return token.value;
-  const body = new URLSearchParams({
-    grant_type: 'client_credentials',
-    client_id: process.env.LG_CLIENT_ID,
-    client_secret: process.env.LG_CLIENT_SECRET,
-    scope: SCOPE,
-  });
-  const res = await fetch(`${apiBase()}/oauth/token`, {
+// Matches the docs' example: client ID and secret as HTTP Basic auth, body holds only grant_type.
+// No scope is sent: the token gets the app's own scopes (read campaigns + organisations).
+async function requestToken() {
+  const basic = Buffer.from(`${env('LG_CLIENT_ID')}:${env('LG_CLIENT_SECRET')}`).toString('base64');
+  return fetch(`${apiBase()}/oauth/token`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body: body.toString(),
+    headers: {
+      Authorization: `Basic ${basic}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: 'grant_type=client_credentials',
     signal: AbortSignal.timeout(8000),
   });
-  // Never log the response body: it holds the token.
-  if (!res.ok) throw new Error(`token request failed (${res.status})`);
+}
+
+async function getToken(now = Date.now()) {
+  if (token && now < token.expiresAt - TOKEN_MARGIN_MS) return token.value;
+  const res = await requestToken();
+  // Never log the success body: it holds the token. Error bodies only carry an error code.
+  if (!res.ok) {
+    const d = await errorDetail(res);
+    throw new Error(`token request failed (${res.status}${d ? ': ' + d : ''})`);
+  }
   const json = await res.json();
   if (!json.access_token) throw new Error('token response had no access_token');
   const life = Number(json.expires_in) > 0 ? Number(json.expires_in) * 1000 : 15 * 60 * 1000;
@@ -171,7 +204,10 @@ async function searchCampaigns(type, q) {
       pausedUntil = Date.now() + wait * 1000;
       throw new Error(`rate limited, retry after ${wait}s`);
     }
-    if (!res.ok) throw new Error(`LaunchGood API returned ${res.status}`);
+    if (!res.ok) {
+      const d = await errorDetail(res);
+      throw new Error(`campaigns request failed (${res.status}${d ? ': ' + d : ''})`);
+    }
     const body = await res.json();
     const list = Array.isArray(body && body.data) ? body.data : [];
     let campaigns = list.map(normalize).filter((c) => stillOpen(c));
@@ -179,9 +215,12 @@ async function searchCampaigns(type, q) {
     if (MATCH[type].zakatVerified) campaigns = campaigns.filter((c) => c.zakatVerified);
     const value = { source: 'launchgood', campaigns: campaigns.slice(0, SHOW) };
     cache.set(key, { at: Date.now(), value });
+    lastError = null;
     return value;
   } catch (err) {
-    console.error('[lg-adapter]', err.message);
+    // Network problems show up as e.g. "fetch failed" with a cause like ENOTFOUND or a timeout.
+    const cause = err.cause && (err.cause.code || err.cause.message);
+    setError(`${err.message}${cause ? ' (' + cause + ')' : ''}`);
     if (hit) return hit.value; // an older live result beats sample data
     return { source: 'sample', error: 'Could not reach LaunchGood right now', campaigns: sampleFor(type) };
   }
@@ -200,6 +239,7 @@ function _reset() {
   token = null;
   cache.clear();
   pausedUntil = 0;
+  lastError = null;
 }
 
-module.exports = { searchCampaigns, configured, normalize, buildQuery, money, safeUrl, stillOpen, _reset };
+module.exports = { searchCampaigns, configured, status, normalize, buildQuery, money, safeUrl, stillOpen, _reset };
