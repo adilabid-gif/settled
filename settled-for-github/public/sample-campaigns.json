@@ -1,0 +1,74 @@
+[
+  {
+    "id": "sample-1",
+    "title": "Sample: Zakat for families in need",
+    "org": "Sample campaign — connect the LaunchGood API to show real ones",
+    "url": "https://www.launchgood.com/zakat",
+    "image": "",
+    "raised": 18400,
+    "goal": 25000,
+    "zakatVerified": true,
+    "types": ["zakat", "fitr"],
+    "sample": true
+  },
+  {
+    "id": "sample-2",
+    "title": "Sample: Zakat al-Fitr — Eid meals",
+    "org": "Sample campaign — connect the LaunchGood API to show real ones",
+    "url": "https://www.launchgood.com/zakat",
+    "image": "",
+    "raised": 6200,
+    "goal": 10000,
+    "zakatVerified": true,
+    "types": ["fitr", "zakat"],
+    "sample": true
+  },
+  {
+    "id": "sample-3",
+    "title": "Sample: Orphan support (Zakat-eligible)",
+    "org": "Sample campaign — connect the LaunchGood API to show real ones",
+    "url": "https://www.launchgood.com/zakat",
+    "image": "",
+    "raised": 41000,
+    "goal": 60000,
+    "zakatVerified": true,
+    "types": ["zakat"],
+    "sample": true
+  },
+  {
+    "id": "sample-4",
+    "title": "Sample: Feed a fasting person (Fidya)",
+    "org": "Sample campaign — connect the LaunchGood API to show real ones",
+    "url": "https://www.launchgood.com",
+    "image": "",
+    "raised": 3900,
+    "goal": 8000,
+    "zakatVerified": false,
+    "types": ["fidya", "kaffarah", "sadaqah"],
+    "sample": true
+  },
+  {
+    "id": "sample-5",
+    "title": "Sample: 60 meals for Kaffarah",
+    "org": "Sample campaign — connect the LaunchGood API to show real ones",
+    "url": "https://www.launchgood.com",
+    "image": "",
+    "raised": 2700,
+    "goal": 9000,
+    "zakatVerified": false,
+    "types": ["kaffarah", "fidya"],
+    "sample": true
+  },
+  {
+    "id": "sample-6",
+    "title": "Sample: Masjid Ramadan iftars",
+    "org": "Sample campaign — connect the LaunchGood API to show real ones",
+    "url": "https://www.launchgood.com",
+    "image": "",
+    "raised": 12500,
+    "goal": 20000,
+    "zakatVerified": false,
+    "types": ["sadaqah", "fidya"],
+    "sample": true
+  }
+]
