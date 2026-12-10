@@ -2,7 +2,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { searchCampaigns, configured, status } = require('./lg-adapter');
+const { searchCampaigns, searchPool, configured, status } = require('./lg-adapter');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -31,7 +31,10 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/campaigns') {
     const type = (url.searchParams.get('type') || 'zakat').toLowerCase();
     const q = (url.searchParams.get('q') || '').slice(0, 80);
-    const result = await searchCampaigns(type, q);
+    const list = (name) => (url.searchParams.get(name) || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 5);
+    const result = url.searchParams.get('pool')
+      ? await searchPool(type, { categories: list('causes'), countries: list('countries').map((c) => c.toUpperCase()) })
+      : await searchCampaigns(type, q);
     return send(res, 200, result);
   }
 

@@ -1,0 +1,69 @@
+const assert = require('assert');
+const P = require('../public/planner.js');
+const sum = (a) => Math.round(a.reduce((s, x) => s + x, 0) * 100) / 100;
+
+const C = (id, o) => Object.assign({ id: String(id), title: 'C' + id, zakatVerified: true, categories: ['health'], country: 'SY',
+  goal: 10000, raised: 5000, fundedPercentage: 50, currency: 'USD', daysLeft: null }, o);
+
+// intent parsing
+let i = P.parseIntentKeywords('Orphans and food, mostly Sudan and Gaza');
+assert.deepStrictEqual(i.causes, ['orphans', 'food-water']); assert.deepStrictEqual(i.countries.sort(), ['PS', 'SD']);
+assert.deepStrictEqual(P.parseIntentKeywords('South Sudan wells').countries, ['SS']);
+assert.deepStrictEqual(P.parseIntentKeywords('').causes, []);
+
+// hard rules
+const pool = [C(1), C(2, { zakatVerified: false, categories: ['food-water'] }), C(3, { categories: ['food-water'] })];
+assert.deepStrictEqual(P.eligibleCampaigns('zakat', pool).map((c) => c.id), ['1', '3']);
+assert.deepStrictEqual(P.eligibleCampaigns('fidya', pool).map((c) => c.id), ['2', '3']);
+
+// pick counts
+assert.strictEqual(P.pickCount(60), 1); assert.strictEqual(P.pickCount(435.5), 2); assert.strictEqual(P.pickCount(1500), 3);
+assert.strictEqual(P.pickCount(3000), 4); assert.strictEqual(P.pickCount(9000), 5);
+
+// a plan always adds up exactly, respects caps, and prefers matches
+const big = [
+  C(1, { categories: ['orphans'], country: 'SD' }), C(2, { categories: ['orphans'], country: 'PS' }),
+  C(3, { categories: ['orphans'] }), C(4, { categories: ['food-water'], country: 'SD' }),
+  C(5), C(6, { zakatVerified: false, categories: ['orphans'], country: 'SD' }),
+];
+const prefs = { causes: ['orphans', 'food-water'], countries: ['SD', 'PS'] };
+let plan = P.buildPlan({ amount: 1500, type: 'zakat', prefs, campaigns: big });
+assert.strictEqual(plan.picks.length, 3);
+assert.strictEqual(sum(plan.picks.map((p) => p.amount)), 1500);
+assert(plan.picks.every((p) => p.campaign.zakatVerified), 'zakat only to verified');
+assert(plan.picks.every((p) => p.pct <= 40.5 && p.pct >= 9.5), 'caps');
+assert(!plan.picks.some((p) => p.campaign.id === '5'), 'non-matching campaign not chosen over matches');
+assert(plan.picks.filter((p) => p.campaign.categories[0] === 'orphans').length <= 2, 'max 2 per cause');
+assert(plan.picks.every((p) => p.reasons.length));
+assert(plan.picks.every((p) => p.amount % 5 === 0), 'rounded to $5');
+
+// finish line: gets exactly the gap, rest goes elsewhere; total still exact (Aisha: $435.50)
+const fin = [C(1, { goal: 10000, raised: 9830, fundedPercentage: 98 }), C(2, { goal: 50000, raised: 20000, fundedPercentage: 40 })];
+plan = P.buildPlan({ amount: 435.5, type: 'zakat', prefs: {}, campaigns: fin });
+const f = plan.picks.find((p) => p.campaign.id === '1');
+assert.strictEqual(f.amount, 170); assert(f.finishes); assert(f.reasons[0].includes('finish'));
+assert.strictEqual(sum(plan.picks.map((p) => p.amount)), 435.5);
+
+// other currency: never counted as "finishes" (no exchange rate)
+plan = P.buildPlan({ amount: 435.5, type: 'zakat', prefs: {}, campaigns: [C(1, { currency: 'GBP', goal: 10000, raised: 9830, fundedPercentage: 98 }), C(2)] });
+assert(!plan.picks.some((p) => p.finishes));
+
+// small amount: one campaign, whole amount
+plan = P.buildPlan({ amount: 60, type: 'fitr', prefs: {}, campaigns: big });
+assert.strictEqual(plan.picks.length, 1); assert.strictEqual(plan.picks[0].amount, 60);
+
+// nothing eligible
+plan = P.buildPlan({ amount: 90, type: 'fidya', prefs: {}, campaigns: [C(1)] });
+assert.strictEqual(plan.picks.length, 0); assert(plan.note);
+
+// rebalance keeps the total exact
+plan = P.buildPlan({ amount: 1500, type: 'zakat', prefs, campaigns: big });
+const rb = P.rebalance(plan, 0, 20);
+assert.strictEqual(sum(rb.picks.map((p) => p.amount)), 1500);
+assert.strictEqual(rb.picks[0].amount, 300);
+
+// nights 21–29: odd ×2, exact total
+const nights = P.nightSchedule(435.5);
+assert.strictEqual(nights.length, 9); assert.strictEqual(sum(nights.map((n) => n.amount)), 435.5);
+assert(nights.find((n) => n.night === 21).amount > nights.find((n) => n.night === 22).amount);
+console.log('all planner tests passed');

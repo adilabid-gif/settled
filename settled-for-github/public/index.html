@@ -26,6 +26,7 @@
     <a href="#fitr" data-step="fitr">Zakat al-Fitr</a>
     <a href="#fasts" data-step="fasts">Missed fasts</a>
     <a href="#ledger" data-step="ledger">My ledger <span class="nav-badge" id="nav-remaining"></span></a>
+    <a href="#plan" data-step="plan">My plan</a>
   </nav>
 
   <main id="app">
@@ -280,6 +281,29 @@
         <p class="note">Settled follows mainstream published positions and shows where they differ. For complex cases — business partnerships, property for rent, inherited wealth — please check with a scholar you trust.</p>
       </details>
     </section>
+
+    <!-- PLAN -->
+    <section class="view" id="view-plan">
+      <div class="section-head">
+        <p class="eyebrow">Step 5</p>
+        <h1>My giving plan</h1>
+        <p class="lede">Tell us what you care about. Settled splits what’s left across a few LaunchGood campaigns and tells you why it picked each one. You can change anything.</p>
+      </div>
+      <div class="card">
+        <label class="field"><span>What do you care about?</span>
+          <textarea id="plan-text" rows="2" maxlength="300" placeholder="e.g. orphans and food, mostly Sudan and Gaza"></textarea>
+        </label>
+        <div class="actions"><button class="btn small" data-action="plan-read">Pick these out for me</button></div>
+        <p class="muted small" style="margin-bottom:6px">Causes</p>
+        <div class="chips" id="plan-causes"></div>
+        <p class="muted small" style="margin:12px 0 6px">Places</p>
+        <div class="chips" id="plan-countries"></div>
+        <div class="actions"><button class="btn primary" data-action="make-plan">Make my plan →</button></div>
+        <p class="note">Rules Settled always follows: Zakat and Zakat al-Fitr only go to Zakat-verified campaigns; Fidya and Kaffarah only to feeding campaigns. Paid or sponsored placement is never used to choose.</p>
+      </div>
+      <div id="plan-cards"></div>
+      <div id="plan-timing"></div>
+    </section>
   </main>
 
   <footer class="foot">
@@ -291,6 +315,7 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="rules.js"></script>
+  <script src="planner.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

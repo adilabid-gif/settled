@@ -1,6 +1,7 @@
 /* Settled — front end. Vanilla JS, no build step. State is kept only in this browser. */
 (function () {
   const R = window.SettledRules;
+  const P = window.SettledPlanner;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
   const fmt = (n) => R.fmt(n);
@@ -24,6 +25,7 @@
     fitr: { people: 1 },
     fasts: { groups: [], cannotFast60: false },
     payments: [],
+    plan: { text: '', causes: [], countries: [], timing: 'now', built: {} },
   };
 
   // ---------- state ----------
@@ -85,7 +87,7 @@
   }
 
   // ---------- routing ----------
-  const VIEWS = ['start', 'zakat', 'fitr', 'fasts', 'ledger'];
+  const VIEWS = ['start', 'zakat', 'fitr', 'fasts', 'ledger', 'plan'];
   function route() {
     const v = (location.hash || '#start').slice(1);
     const view = VIEWS.includes(v) ? v : 'start';
@@ -93,6 +95,7 @@
     $$('.steps a').forEach((a) => a.classList.toggle('active', a.dataset.step === view));
     document.body.dataset.view = view;
     if (view === 'ledger') renderPayRest();
+    if (view === 'plan') renderPlan();
     window.scrollTo(0, 0);
   }
 
@@ -108,6 +111,17 @@
 
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (el.dataset && el.dataset.slider !== undefined) {
+      const [type, idx] = el.dataset.slider.split(':');
+      const plan = state.plan.built[type];
+      if (!plan) return;
+      state.plan.built[type] = Object.assign(P.rebalance(plan, Number(idx), Number(el.value)), { builtFor: plan.builtFor });
+      save(); renderPlanCards();
+      const again = document.querySelector(`[data-slider="${type}:${idx}"]`);
+      if (again) again.focus();
+      return;
+    }
+    if (el.id === 'plan-text') { state.plan.text = el.value; save(); return; }
     if (el.dataset && el.dataset.path) {
       const val = el.type === 'checkbox' ? el.checked : el.value;
       if (el.type === 'radio' && !el.checked) return;
@@ -183,6 +197,23 @@
       form.amount.focus();
     } else if (action === 'share') {
       share();
+    } else if (action === 'plan-cause' || action === 'plan-country') {
+      const list = action === 'plan-cause' ? state.plan.causes : state.plan.countries;
+      const v = btn.dataset.value;
+      const i = list.indexOf(v);
+      if (i >= 0) list.splice(i, 1); else list.push(v);
+      save(); renderPlanPrefs();
+    } else if (action === 'plan-read') {
+      readPlanText();
+    } else if (action === 'make-plan') {
+      makePlan();
+    } else if (action === 'plan-timing') {
+      state.plan.timing = btn.dataset.value;
+      save(); renderPlan();
+    } else if (action === 'plan-swap') {
+      swapPick(btn.dataset.type, Number(btn.dataset.index));
+    } else if (action === 'plan-given') {
+      markGiven(btn.dataset.type, Number(btn.dataset.index));
     } else if (action === 'reset') {
       // Two-step confirm without a browser dialog.
       if (btn.dataset.armed !== '1') {
@@ -452,13 +483,214 @@
               ${c.zakatVerified ? '<span class="badge">Zakat-verified</span>' : ''}
               <h4>${esc(c.title)}</h4>
               <div class="org">${esc(c.org)}</div>
-              ${c.goal ? `<div class="bar"><i style="width:${Math.min(100, Math.round((c.raised / c.goal) * 100))}%"></i></div><div class="org">${fmt(c.raised)} of ${fmt(c.goal)}</div>` : ''}
-              <a class="btn primary small" href="${esc(c.url)}" target="_blank" rel="noopener">Give on LaunchGood ↗</a>
+              ${c.goal ? `<div class="bar"><i style="width:${Math.min(100, Math.round((c.raised / c.goal) * 100))}%"></i></div><div class="org">${esc(R.fmt(c.raised, c.currency))} of ${esc(R.fmt(c.goal, c.currency))}</div>` : ''}
+              <a class="btn primary small" href="${esc(safeLink(c.url))}" target="_blank" rel="noopener">Give on LaunchGood ↗</a>
               <button class="link small" data-action="log-from-campaign" data-type="${r.type}" data-amount="${r.remaining}" data-title="${esc(c.title)}">I gave — log it</button>
             </div>`).join('')}</div>` : '<p class="muted small">No campaigns available right now.</p>'}
         </div>`).join('')}
+      <div class="actions"><a class="btn gold" href="#plan">Make my giving plan →</a><span class="muted small">Split what's left across a few campaigns, with a reason for each.</span></div>
       ${anySample ? '<p class="source-note">Showing sample campaigns. Connect the LaunchGood API (see README) to show live, verified campaigns.</p>' : ''}
     </div>`;
+  }
+
+
+  // ---------- giving plan ----------
+  const PLAN_TYPES = ['zakat', 'fitr', 'fidya', 'kaffarah'];
+  const QUICK_COUNTRIES = ['PS', 'SD', 'SY', 'YE', 'AF', 'PK', 'BD', 'SO', 'LB', 'MM'];
+  const poolCache = {};
+
+  function safeLink(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol === 'https:' && (u.hostname === 'launchgood.com' || u.hostname.endsWith('.launchgood.com'))) return u.href;
+    } catch (e) { /* fall through */ }
+    return 'https://www.launchgood.com';
+  }
+
+  function remainingByType() {
+    const sum = R.ledgerSummary(owed(), state.payments);
+    const out = {};
+    sum.rows.forEach((r) => { out[r.type] = r.remaining; });
+    return out;
+  }
+
+  function readPlanText() {
+    const parsed = P.parseIntentKeywords(state.plan.text);
+    parsed.causes.forEach((c) => { if (!state.plan.causes.includes(c)) state.plan.causes.push(c); });
+    parsed.countries.forEach((c) => { if (!state.plan.countries.includes(c)) state.plan.countries.push(c); });
+    save(); renderPlanPrefs();
+    if (!parsed.causes.length && !parsed.countries.length) toast('Couldn’t pick out a cause or place — tap the chips instead', 3500);
+  }
+
+  async function fetchPool(type) {
+    const key = `${type}|${state.plan.causes.join(',')}|${state.plan.countries.join(',')}`;
+    if (poolCache[key]) return poolCache[key];
+    let data;
+    try {
+      const qs = new URLSearchParams({ type, pool: '1', causes: state.plan.causes.join(','), countries: state.plan.countries.join(',') });
+      const res = await fetch(`/api/campaigns?${qs}`);
+      if (!res.ok) throw new Error(String(res.status));
+      data = await res.json();
+    } catch (e) {
+      try {
+        const all = await (await fetch('sample-campaigns.json')).json();
+        data = { source: 'sample', campaigns: all };
+      } catch (e2) {
+        data = { source: 'offline', campaigns: [] };
+      }
+    }
+    poolCache[key] = data;
+    return data;
+  }
+
+  const slim = (c) => ({
+    id: c.id, title: c.title, org: c.org, url: c.url, raised: c.raised, goal: c.goal, currency: c.currency || 'USD',
+    fundedPercentage: c.fundedPercentage, zakatVerified: c.zakatVerified, categories: c.categories || [], country: c.country || '',
+    daysLeft: c.daysLeft == null ? null : c.daysLeft, sample: Boolean(c.sample), types: c.types,
+  });
+
+  async function makePlan() {
+    if (state.plan.text && !state.plan.causes.length && !state.plan.countries.length) readPlanText();
+    const rem = remainingByType();
+    const todo = PLAN_TYPES.filter((t) => rem[t] > 0);
+    if (!todo.length) { toast('Nothing left to give — check your ledger'); return; }
+    $('#plan-cards').innerHTML = '<div class="card"><p class="muted">Finding campaigns on LaunchGood…</p></div>';
+    const prefs = { causes: state.plan.causes, countries: state.plan.countries };
+    const built = {};
+    let anySample = false;
+    for (const type of todo) {
+      const pool = await fetchPool(type);
+      if (pool.source !== 'launchgood') anySample = true;
+      const plan = P.buildPlan({ amount: rem[type], type, prefs, campaigns: pool.campaigns, currency: 'USD' });
+      plan.picks = plan.picks.map((p) => Object.assign({}, p, { campaign: slim(p.campaign), given: false }));
+      plan.builtFor = rem[type];
+      built[type] = plan;
+    }
+    state.plan.built = built;
+    state.plan.sample = anySample;
+    save(); renderPlan();
+    const first = $('#plan-cards .plan-card');
+    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function swapPick(type, index) {
+    const plan = state.plan.built[type];
+    if (!plan || !plan.picks[index]) return;
+    const pool = await fetchPool(type);
+    const used = new Set(plan.picks.map((p) => p.campaign.id));
+    const share = plan.picks[index].amount;
+    const next = P.eligibleCampaigns(type, pool.campaigns)
+      .filter((c) => !used.has(c.id))
+      .map((c) => ({ c, s: P.scoreCampaign(c, state.plan, share, 'USD') }))
+      .sort((a, b) => b.s.score - a.s.score || (b.c.fundedPercentage || 0) - (a.c.fundedPercentage || 0))[0];
+    if (!next) { toast('No other matching campaigns right now'); return; }
+    plan.picks[index] = Object.assign({}, plan.picks[index], { campaign: slim(next.c), reasons: next.s.reasons, finishes: false, given: false });
+    save(); renderPlanCards();
+  }
+
+  function markGiven(type, index) {
+    const plan = state.plan.built[type];
+    const pick = plan && plan.picks[index];
+    if (!pick || pick.given) return;
+    pick.given = true;
+    state.payments.unshift({ id: String(Date.now()), type, amount: pick.amount, where: 'LaunchGood', note: pick.campaign.title.slice(0, 80), date: new Date().toISOString().slice(0, 10) });
+    save(); renderLedger(); renderPlanCards();
+    toast(`Logged ${fmt(pick.amount)} to ${TYPE_LABEL[type]}`);
+  }
+
+  function renderPlanPrefs() {
+    const ta = $('#plan-text');
+    if (ta && document.activeElement !== ta) ta.value = state.plan.text || '';
+    const countries = QUICK_COUNTRIES.concat(state.plan.countries.filter((c) => !QUICK_COUNTRIES.includes(c)));
+    $('#plan-causes').innerHTML = Object.keys(P.CAUSES).map((k) =>
+      `<button class="chip ${state.plan.causes.includes(k) ? 'on' : ''}" data-action="plan-cause" data-value="${k}" aria-pressed="${state.plan.causes.includes(k)}">${esc(P.CAUSES[k])}</button>`).join('');
+    $('#plan-countries').innerHTML = countries.map((k) =>
+      `<button class="chip ${state.plan.countries.includes(k) ? 'on' : ''}" data-action="plan-country" data-value="${esc(k)}" aria-pressed="${state.plan.countries.includes(k)}">${esc(P.COUNTRY_NAMES[k] || k)}</button>`).join('');
+  }
+
+  function renderPlanCards() {
+    const wrap = $('#plan-cards');
+    const rem = remainingByType();
+    const built = state.plan.built || {};
+    const types = PLAN_TYPES.filter((t) => built[t] && built[t].picks && (built[t].picks.length || built[t].note));
+    if (!PLAN_TYPES.some((t) => rem[t] > 0) && !types.length) {
+      wrap.innerHTML = `<div class="card"><h3>Nothing left to give</h3><p class="muted">Work out what you owe first, or check your ledger.</p><a class="btn primary" href="#ledger">Go to my ledger</a></div>`;
+      $('#plan-timing').innerHTML = '';
+      return;
+    }
+    if (!types.length) { wrap.innerHTML = ''; $('#plan-timing').innerHTML = ''; return; }
+
+    const stale = types.some((t) => {
+      const plan = built[t];
+      const givenSum = plan.picks.filter((p) => p.given).reduce((s, p) => s + p.amount, 0);
+      return Math.abs((rem[t] || 0) - (plan.amount - givenSum)) > 0.01;
+    }) || PLAN_TYPES.some((t) => rem[t] > 0 && !built[t]);
+
+    wrap.innerHTML = (stale ? `<div class="card stale"><b>Your amounts have changed since this plan.</b> <button class="btn small primary" data-action="make-plan">Make it again</button></div>` : '') +
+      types.map((t) => {
+        const plan = built[t];
+        const locked = plan.picks.some((p) => p.given);
+        return `<div class="card plan-card">
+          <div class="card-head"><h3>${TYPE_LABEL[t]} · ${fmt(plan.amount)}</h3><span class="pill">${plan.picks.length} campaign${plan.picks.length === 1 ? '' : 's'}</span></div>
+          <p class="muted small">${t === 'zakat' || t === 'fitr' ? 'Zakat-verified campaigns only.' : 'Feeding campaigns only.'}${t === 'fitr' ? ' Give it before the Eid prayer.' : ''}</p>
+          ${plan.note ? `<p class="note">${esc(plan.note)}</p>` : ''}
+          ${plan.picks.map((p, i) => {
+            const c = p.campaign;
+            const pct = c.goal ? Math.min(100, Math.round((c.raised / c.goal) * 100)) : 0;
+            return `<div class="pick ${p.given ? 'given' : ''}">
+              <div class="pick-main">
+                <div class="pick-amt">${fmt(p.amount)}<span>${p.pct}%</span></div>
+                <div>
+                  <h4>${esc(c.title)}</h4>
+                  <div class="org">${esc(c.org)}${c.currency && c.currency !== 'USD' ? ` · raises in ${esc(c.currency)}` : ''}</div>
+                  <ul class="why">${p.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+                  ${c.goal ? `<div class="bar thin"><i style="width:${pct}%"></i></div><div class="org">${esc(R.fmt(c.raised, c.currency))} of ${esc(R.fmt(c.goal, c.currency))}</div>` : ''}
+                </div>
+              </div>
+              ${plan.picks.length > 1 && !locked ? `<label class="slider"><span class="sr">Share for ${esc(c.title)}</span><input type="range" min="0" max="100" step="5" value="${Math.round(p.pct)}" data-slider="${t}:${i}" /></label>` : ''}
+              <div class="pick-actions">
+                ${p.given ? '<span class="done-tag">Given ✓ logged in your ledger</span>' : `
+                <a class="btn primary small" href="${esc(safeLink(c.url))}" target="_blank" rel="noopener">Give ${fmt(p.amount)} on LaunchGood ↗</a>
+                <button class="btn small" data-action="plan-given" data-type="${t}" data-index="${i}">Mark as given</button>
+                ${locked ? '' : `<button class="link small" data-action="plan-swap" data-type="${t}" data-index="${i}">Swap campaign</button>`}`}
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+      }).join('') +
+      (state.plan.sample ? '<p class="source-note">Some plans use sample campaigns because LaunchGood couldn’t be reached.</p>' : '');
+    renderPlanTiming();
+  }
+
+  function renderPlanTiming() {
+    const built = state.plan.built || {};
+    const spread = PLAN_TYPES.filter((t) => t !== 'fitr' && built[t] && built[t].picks.length);
+    const el = $('#plan-timing');
+    if (!PLAN_TYPES.some((t) => built[t] && built[t].picks.length)) { el.innerHTML = ''; return; }
+    const nights = state.plan.timing === 'nights';
+    let table = '';
+    if (nights && spread.length) {
+      const cols = spread.map((t) => ({ t, rows: P.nightSchedule(built[t].amount) }));
+      table = `<div class="scroll"><table class="nights"><thead><tr><th>Night</th>${cols.map((c) => `<th>${TYPE_LABEL[c.t]}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+        ${P.NIGHTS.map((n, i) => {
+          const total = cols.reduce((s, c) => s + c.rows[i].amount, 0);
+          return `<tr class="${n % 2 ? 'odd' : ''}"><td>${n}${n % 2 ? ' ★' : ''}</td>${cols.map((c) => `<td>${fmt(c.rows[i].amount)}</td>`).join('')}<td><b>${fmt(total)}</b></td></tr>`;
+        }).join('')}</tbody></table></div>
+        <p class="note">★ Odd nights get double — Laylat al-Qadr is most likely on one of them. Each night, give to the same campaigns in the same shares as your plan. ${built.fitr ? 'Zakat al-Fitr isn’t spread: give it in one go, before the Eid prayer.' : ''} ${built.zakat ? 'Zakat that is already due shouldn’t wait long — spreading it over these nights is fine once Ramadan has started.' : ''} LaunchGood’s Ramadan Challenge can automate nightly giving.</p>`;
+    }
+    el.innerHTML = `<div class="card">
+      <h3>When to give</h3>
+      <div class="seg" role="group" aria-label="When to give">
+        <button class="${nights ? '' : 'on'}" data-action="plan-timing" data-value="now" aria-pressed="${!nights}">Give now</button>
+        <button class="${nights ? 'on' : ''}" data-action="plan-timing" data-value="nights" aria-pressed="${nights}">Spread over the last 10 nights</button>
+      </div>
+      ${nights ? (spread.length ? table : '<p class="note">Only Zakat al-Fitr is left, and it isn’t spread: give it before the Eid prayer.</p>') : '<p class="note">Give each amount now, with the buttons above.</p>'}
+    </div>`;
+  }
+
+  function renderPlan() {
+    renderPlanPrefs();
+    renderPlanCards();
   }
 
   // ---------- share ----------

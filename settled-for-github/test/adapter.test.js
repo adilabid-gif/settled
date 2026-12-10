@@ -70,6 +70,54 @@ function fakeFetch(routes) {
   fakeFetch(() => ({ status: 401, body: { error: 'invalid_client' } }));
   r = await A.searchCampaigns('zakat');
   assert.strictEqual(r.source, 'sample'); assert(r.campaigns.every((c) => c.zakatVerified));
+  const st = A.status();
+  assert(st.lastError.message.includes('token request failed (401: invalid_client)'), st.lastError.message);
+  assert(!JSON.stringify(st).includes('test-secret'), 'status must not leak the secret');
+
+  // token request matches the docs: Basic auth, body only grant_type, secret never in the body
+  A._reset(); calls = [];
+  process.env.LG_CLIENT_ID = ' lgc_test\n'; // stray whitespace from pasting is trimmed
+  fakeFetch((url) => url.endsWith('/oauth/token')
+    ? { status: 200, body: { access_token: 'tok', expires_in: 900 } }
+    : { status: 200, body: { data: [camp()], meta: { hasMore: false } } });
+  r = await A.searchCampaigns('zakat');
+  assert.strictEqual(r.source, 'launchgood'); assert.strictEqual(A.status().lastError, null);
+  const t = calls.find((c) => c.url.endsWith('/oauth/token'));
+  assert.strictEqual(t.opts.body, 'grant_type=client_credentials');
+  assert.strictEqual(t.opts.headers.Authorization, 'Basic ' + Buffer.from('lgc_test:test-secret').toString('base64'));
+  process.env.LG_CLIENT_ID = 'lgc_test';
+
+  // bad query -> error detail kept
+  A._reset();
+  fakeFetch((url) => url.endsWith('/oauth/token')
+    ? { status: 200, body: { access_token: 'tok', expires_in: 900 } }
+    : { status: 400, body: { error: 'invalid_request', message: 'sort is not allowed' } });
+  r = await A.searchCampaigns('fidya');
+  assert.strictEqual(r.source, 'sample'); assert(A.status().lastError.message.includes('campaigns request failed (400'));
+
+  // network failure -> cause shown
+  A._reset();
+  global.fetch = async () => { const e = new TypeError('fetch failed'); e.cause = { code: 'ENOTFOUND' }; throw e; };
+  r = await A.searchCampaigns('zakat');
+  assert(A.status().lastError.message.includes('ENOTFOUND'));
+
+  // pool: mixes sorts + the person's countries, de-duplicated, Zakat still verified-only
+  A._reset(); calls = [];
+  fakeFetch((url) => url.endsWith('/oauth/token')
+    ? { status: 200, body: { access_token: 'tok', expires_in: 900 } }
+    : url.includes('countries=SD')
+      ? { status: 200, body: { data: [camp({ id: 7, country: 'SD' }), camp({ id: 8, zakatVerified: false })] } }
+      : { status: 200, body: { data: [camp(), camp({ id: 4 })] } });
+  r = await A.searchPool('zakat', { categories: ['orphans', 'bogus'], countries: ['SD', 'xx'] });
+  assert.strictEqual(r.source, 'launchgood');
+  assert.deepStrictEqual(r.campaigns.map((c) => c.id).sort(), ['1', '4', '7']);
+  const qs = calls.filter((c) => c.url.includes('/campaigns?')).map((c) => c.url);
+  assert.strictEqual(qs.length, 4);
+  assert(qs.some((u) => u.includes('categories=orphans&') && !u.includes('bogus')));
+  assert(!qs.some((u) => u.includes('XX') || u.includes('xx')));
+  // fidya pool keeps food-water and ignores the person's causes
+  const fq2 = new URLSearchParams(A.buildQuery('fidya', '', { sort: null, categories: ['orphans'] }));
+  assert.strictEqual(fq2.get('categories'), 'food-water'); assert.strictEqual(fq2.get('sort'), null);
 
   // no keys -> sample, no network
   delete process.env.LG_CLIENT_ID; A._reset(); calls = [];

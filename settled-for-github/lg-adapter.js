@@ -104,13 +104,22 @@ async function getToken(now = Date.now()) {
 }
 
 // ---------- query ----------
-function buildQuery(type, q) {
+const CATEGORY_ENUM = ['food-water', 'mosque-community', 'education', 'women', 'orphans', 'refugee', 'emergency-relief', 'health', 'creative', 'qurbani', 'other'];
+
+// opts: { sort: 'almost_funded' | null (relevance), categories: [...], countries: [...] }
+function buildQuery(type, q, opts) {
   const m = MATCH[type] || MATCH.sadaqah;
+  const o = opts || {};
   const params = new URLSearchParams();
   if (m.zakatVerified) params.set('zakatVerified', 'true'); // only "true" is accepted by the API
-  if (m.categories.length) params.set('categories', m.categories.join(','));
+  // Fidya/Kaffarah (and Fitr) keep their own fixed category; the user's causes only narrow Zakat/Sadaqah.
+  const cats = m.categories.length ? m.categories : (o.categories || []).filter((c) => CATEGORY_ENUM.includes(c)).slice(0, 5);
+  if (cats.length) params.set('categories', cats.join(','));
+  const countries = (o.countries || []).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 5);
+  if (countries.length) params.set('countries', countries.join(','));
   if (q) params.set('q', String(q).slice(0, 120));
-  if (m.sort) params.set('sort', m.sort);
+  const sort = 'sort' in o ? o.sort : m.sort;
+  if (sort) params.set('sort', sort);
   params.set('limit', '25'); // fetch a few more than we show, so ended campaigns can be dropped
   params.set('offset', '0');
   return params.toString();
@@ -179,25 +188,22 @@ function sampleFor(type) {
 }
 
 // ---------- search ----------
-const cache = new Map(); // key -> { at, value }
+const cache = new Map(); // query -> { at, list }
 let pausedUntil = 0; // set when the API says "too many requests"
 
-async function searchCampaigns(type, q) {
-  if (!MATCH[type]) type = 'sadaqah';
-  if (!configured()) return { source: 'sample', campaigns: sampleFor(type) };
-
-  const key = `${type}|${q || ''}`;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < RESULT_TTL_MS) return hit.value;
+// One API call (cached 10 minutes). Returns the open, rule-checked campaigns, or throws.
+async function fetchList(type, query) {
+  const hit = cache.get(query);
+  if (hit && Date.now() - hit.at < RESULT_TTL_MS) return hit.list;
   if (Date.now() < pausedUntil) {
-    return hit ? hit.value : { source: 'sample', error: 'LaunchGood is busy, try again shortly', campaigns: sampleFor(type) };
+    if (hit) return hit.list;
+    throw new Error('rate limited, waiting');
   }
-
   try {
-    let res = await callCampaigns(type, q);
+    let res = await callCampaigns(query);
     if (res.status === 401) {
       token = null; // token expired or was revoked: get a new one and try once more
-      res = await callCampaigns(type, q);
+      res = await callCampaigns(query);
     }
     if (res.status === 429) {
       const wait = Number(res.headers.get('retry-after')) || 60;
@@ -209,26 +215,59 @@ async function searchCampaigns(type, q) {
       throw new Error(`campaigns request failed (${res.status}${d ? ': ' + d : ''})`);
     }
     const body = await res.json();
-    const list = Array.isArray(body && body.data) ? body.data : [];
-    let campaigns = list.map(normalize).filter((c) => stillOpen(c));
+    const raw = Array.isArray(body && body.data) ? body.data : [];
+    let list = raw.map(normalize).filter((c) => stillOpen(c));
     // Belt and braces: never show a non-verified campaign for Zakat or Zakat al-Fitr.
-    if (MATCH[type].zakatVerified) campaigns = campaigns.filter((c) => c.zakatVerified);
-    const value = { source: 'launchgood', campaigns: campaigns.slice(0, SHOW) };
-    cache.set(key, { at: Date.now(), value });
+    if (MATCH[type].zakatVerified) list = list.filter((c) => c.zakatVerified);
+    cache.set(query, { at: Date.now(), list });
     lastError = null;
-    return value;
+    return list;
   } catch (err) {
     // Network problems show up as e.g. "fetch failed" with a cause like ENOTFOUND or a timeout.
     const cause = err.cause && (err.cause.code || err.cause.message);
     setError(`${err.message}${cause ? ' (' + cause + ')' : ''}`);
-    if (hit) return hit.value; // an older live result beats sample data
+    if (hit) return hit.list; // an older live result beats sample data
+    throw err;
+  }
+}
+
+/** The "Pay the rest" cards: up to 6 campaigns for one obligation. */
+async function searchCampaigns(type, q) {
+  if (!MATCH[type]) type = 'sadaqah';
+  if (!configured()) return { source: 'sample', campaigns: sampleFor(type) };
+  try {
+    const list = await fetchList(type, buildQuery(type, q));
+    return { source: 'launchgood', campaigns: list.slice(0, SHOW) };
+  } catch (e) {
     return { source: 'sample', error: 'Could not reach LaunchGood right now', campaigns: sampleFor(type) };
   }
 }
 
-async function callCampaigns(type, q) {
+/**
+ * The Giving Plan's choice of campaigns: a wider pool (up to ~100) mixing "almost funded", "most relevant",
+ * and campaigns matching the person's causes and places. At most 4 API calls, each cached 10 minutes.
+ */
+async function searchPool(type, prefs) {
+  if (!MATCH[type]) type = 'sadaqah';
+  if (!configured()) return { source: 'sample', campaigns: sampleFor(type) };
+  const p = prefs || {};
+  const queries = [buildQuery(type, '', {}), buildQuery(type, '', { sort: null })];
+  if ((p.categories || []).length && !MATCH[type].categories.length) queries.push(buildQuery(type, '', { sort: null, categories: p.categories }));
+  if ((p.countries || []).length) queries.push(buildQuery(type, '', { sort: null, countries: p.countries }));
+  const results = await Promise.allSettled([...new Set(queries)].map((q) => fetchList(type, q)));
+  const seen = new Set();
+  const campaigns = [];
+  results.forEach((r) => {
+    if (r.status !== 'fulfilled') return;
+    r.value.forEach((c) => { if (!seen.has(c.id)) { seen.add(c.id); campaigns.push(c); } });
+  });
+  if (!campaigns.length) return { source: 'sample', error: 'Could not reach LaunchGood right now', campaigns: sampleFor(type) };
+  return { source: 'launchgood', campaigns };
+}
+
+async function callCampaigns(query) {
   const access = await getToken();
-  return fetch(`${apiBase()}/campaigns?${buildQuery(type, q)}`, {
+  return fetch(`${apiBase()}/campaigns?${query}`, {
     headers: { Authorization: `Bearer ${access}`, Accept: 'application/json' },
     signal: AbortSignal.timeout(8000),
   });
@@ -242,4 +281,4 @@ function _reset() {
   lastError = null;
 }
 
-module.exports = { searchCampaigns, configured, status, normalize, buildQuery, money, safeUrl, stillOpen, _reset };
+module.exports = { searchCampaigns, searchPool, configured, status, normalize, buildQuery, money, safeUrl, stillOpen, _reset };
