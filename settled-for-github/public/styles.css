@@ -301,3 +301,20 @@ textarea:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3p
   .pick-amt span { display: inline; margin-left: 8px; }
   .slider, .pick-actions { margin-left: 0; }
 }
+
+/* ---------- what applies / countdown / counters ---------- */
+.q-list { display: grid; gap: 12px; margin-top: 8px; }
+.q { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.q > span { flex: 1 1 260px; }
+.q small { display: block; font-weight: 400; }
+.small-stepper { gap: 10px; }
+.small-stepper output { font-size: 1.4rem; font-weight: 700; min-width: 2ch; display: inline-block; text-align: center; }
+.applies-sum { margin: 12px 0 0; }
+.countdown { margin-top: 14px; padding: 12px 14px; background: var(--gold-soft); border-radius: 12px; text-align: center; }
+.counter + .counter { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.counter-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.counter-num { color: var(--muted); }
+.counter-num b { color: var(--green); font-size: 1.3rem; }
+.counter-btns { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+[hidden] { display: none !important; }
+.small-stepper .round { width: 40px; height: 40px; font-size: 1.3rem; }

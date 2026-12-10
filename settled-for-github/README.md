@@ -16,10 +16,11 @@ Built for **BuildGood**, the Ramadan buildathon (Social Good track).
 
 ## What it does
 
+0. **What applies to me?** — 4 quick questions on Start; steps that don't apply are hidden.
 1. **60-second estimate** — three questions, an instant rough number.
 2. **Zakat** — cash, gold (karat + grams, no jeweller needed), silver, shares, retirement, crypto, debts. Gold vs silver nisab shown side by side in today's prices. Where scholars differ, you see the options and choose; "Not sure" uses the cautious option.
-3. **Zakat al-Fitr** — tap + for each person.
-4. **Missed fasts** — tell it *why* you missed each fast; it says whether to make it up, pay Fidya, or do Kaffarah, by school of thought.
+3. **Zakat al-Fitr** — tap + for each person, with a countdown to the expected Eid date (editable).
+4. **Missed fasts** — tell it *why* you missed each fast; it says whether to make it up, pay Fidya, or do Kaffarah, by school of thought. Counters track make-up fasts and Kaffarah fasting days.
 5. **Ledger** — log payments made anywhere. Zakat logged to non-eligible recipients is moved to sadaqah. Progress bar per obligation.
 6. **Pay the rest** — Zakat and Zakat al-Fitr go only to Zakat-verified LaunchGood campaigns; Fidya and Kaffarah to feeding campaigns. Each campaign shows its own currency.
 7. **Giving Plan** — type what you care about ("orphans and food, mostly Sudan and Gaza") or tap chips. Settled splits what's left across 1–5 live LaunchGood campaigns with a plain reason for each (cause, place, close to goal, emergency), lets you adjust with sliders or swap a campaign, and can spread it over the last nights of Ramadan (odd nights ×2). "Mark as given" logs it in the ledger.

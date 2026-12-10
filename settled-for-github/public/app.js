@@ -15,7 +15,8 @@
   const TYPE_LABEL = { zakat: 'Zakat', fitr: 'Zakat al-Fitr', fidya: 'Fidya', kaffarah: 'Kaffarah', sadaqah: 'Sadaqah' };
 
   const DEFAULTS = {
-    settings: { school: 'unsure', goldPerGram: '164', silverPerGram: '2.00', fitrPerPerson: '15', fidyaPerDay: '15', nisabBasis: 'silver' },
+    settings: { school: 'unsure', goldPerGram: '164', silverPerGram: '2.00', fitrPerPerson: '15', fidyaPerDay: '15', nisabBasis: 'silver', eidDate: '2027-03-10' },
+    applies: { wealth: '', gold: '', fasts: '' },
     quick: { savings: '', extras: '', people: '' },
     zakat: {
       cash: '', owedToYou: '', crypto: '', businessStock: '', silverGrams: '', shares: '', sharesMethod: 'full',
@@ -23,7 +24,7 @@
       jewelleryRule: 'school', goldItems: [],
     },
     fitr: { people: 1 },
-    fasts: { groups: [], cannotFast60: false },
+    fasts: { groups: [], cannotFast60: false, madeUp: 0, kaffarahDone: 0 },
     payments: [],
     plan: { text: '', causes: [], countries: [], timing: 'now', built: {} },
   };
@@ -172,10 +173,19 @@
       save(); renderFastList(); renderFastsResult(); renderLedger();
     } else if (action === 'people-plus') {
       state.fitr.people = Math.min(40, (Number(state.fitr.people) || 0) + 1);
-      save(); renderFitr(); renderLedger();
+      save(); renderFitr(); renderApplies(); renderLedger();
     } else if (action === 'people-minus') {
       state.fitr.people = Math.max(0, (Number(state.fitr.people) || 0) - 1);
-      save(); renderFitr(); renderLedger();
+      save(); renderFitr(); renderApplies(); renderLedger();
+    } else if (action === 'applies') {
+      state.applies[btn.dataset.key] = btn.dataset.value;
+      save(); renderApplies();
+    } else if (action === 'makeup' || action === 'kaffarah-day') {
+      const f = fastsResult();
+      const key = action === 'makeup' ? 'madeUp' : 'kaffarahDone';
+      const max = action === 'makeup' ? f.makeUp : f.kaffarahDays * 60;
+      state.fasts[key] = Math.max(0, Math.min(max, (Number(state.fasts[key]) || 0) + Number(btn.dataset.step)));
+      save(); renderMakeUp();
     } else if (action === 'nisab') {
       state.settings.nisabBasis = btn.dataset.basis;
       save(); renderZakat(); renderLedger();
@@ -318,6 +328,27 @@
     $('#people-out').textContent = r.people;
     $('#fitr-rate').textContent = `${fmt(r.perPerson)} per person · change it under “Today’s values” on the Start page`;
     $('#fitr-due').textContent = fmt(r.due);
+    renderCountdown();
+  }
+
+  // ---------- Eid countdown ----------
+  function localDate(str) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || ''));
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  }
+  function renderCountdown() {
+    const el = $('#fitr-countdown');
+    const eid = localDate(state.settings.eidDate);
+    if (!eid) { el.innerHTML = ''; return; }
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((eid - today) / 86400000);
+    const when = eid.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+    el.innerHTML = days > 0
+      ? `<b>${days} day${days === 1 ? '' : 's'}</b> until Eid al-Fitr <span class="muted">(expected ${esc(when)})</span><br><span class="muted small">Pay before the Eid prayer, ideally a few days early so it reaches families in time.</span>`
+      : days === 0
+        ? '<b>Eid is expected today.</b> <span class="muted">Pay before the Eid prayer if you haven’t yet.</span>'
+        : `<span class="muted">The Eid date (${esc(when)}) has passed. Update it under “Today’s values” on the Start page.</span>`;
   }
 
   // ---------- fasts ----------
@@ -362,6 +393,32 @@
         <li class="strong"><span>To pay</span><span>${fmt(o.fidya + o.kaffarah)}</span></li>
       </ul>
       <ul class="rnotes"><li>Fidya is about one person’s meals a day. Kaffarah is 60 times that — it’s worth getting the reason right.</li></ul>`;
+    renderMakeUp();
+  }
+
+  // ---------- make-up fasts counter ----------
+  function counterHtml(title, done, total, action, note) {
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    return `<div class="counter">
+      <div class="counter-head"><h3>${title}</h3><span class="counter-num"><b>${done}</b> of ${total} done</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="counter-btns">
+        <button class="round" data-action="${action}" data-step="-1" aria-label="One fewer">−</button>
+        <button class="btn small primary" data-action="${action}" data-step="1">+1 fast done</button>
+      </div>
+      ${done >= total && total ? '<p class="done-tag">All done ✓ May Allah accept them.</p>' : `<p class="note">${note}</p>`}
+    </div>`;
+  }
+  function renderMakeUp() {
+    const f = fastsResult();
+    const el = $('#makeup-card');
+    const kDays = state.fasts.cannotFast60 ? 0 : f.kaffarahDays * 60;
+    state.fasts.madeUp = Math.min(Number(state.fasts.madeUp) || 0, f.makeUp);
+    state.fasts.kaffarahDone = Math.min(Number(state.fasts.kaffarahDone) || 0, kDays);
+    el.hidden = !f.makeUp && !kDays;
+    el.innerHTML =
+      (f.makeUp ? counterHtml('Make-up fasts', state.fasts.madeUp, f.makeUp, 'makeup', 'Tap each time you make one up. Aim to finish before next Ramadan.') : '') +
+      (kDays ? counterHtml('Kaffarah fasting', state.fasts.kaffarahDone, kDays, 'kaffarah-day', '60 days in a row for each fast. If the run is broken without a valid reason, it usually starts again — check with a scholar.') : '');
   }
 
   // ---------- ledger ----------
@@ -493,6 +550,45 @@
     </div>`;
   }
 
+
+  // ---------- what applies to me ----------
+  function hasZakatData() {
+    const z = state.zakat;
+    return ['cash', 'owedToYou', 'crypto', 'businessStock', 'silverGrams', 'shares', 'retirement'].some((k) => num(z[k]) > 0) || z.goldItems.length > 0;
+  }
+  function renderApplies() {
+    const a = state.applies || {};
+    $$('#applies [data-action="applies"]').forEach((b) => {
+      const on = (a[b.dataset.key] || '') === b.dataset.value;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    $('#applies-people').textContent = Number(state.fitr.people) || 0;
+    const nisab = R.nisabValues(prices()).silver;
+    if (nisab > 0) $('#q-wealth-text').textContent = `Do your cash, savings, gold and investments add up to more than ${fmt(nisab)} (the nisab)?`;
+
+    const hideZakat = a.wealth === 'no' && !hasZakatData();
+    const hideGold = a.gold === 'no' && !state.zakat.goldItems.length && !num(state.zakat.silverGrams);
+    const hideFasts = a.fasts === 'no' && !state.fasts.groups.length;
+    $('.steps a[data-step="zakat"]').hidden = hideZakat;
+    $('.steps a[data-step="fasts"]').hidden = hideFasts;
+    $('#gold-card').hidden = hideGold;
+    $('#start-next').setAttribute('href', hideZakat ? '#fitr' : '#zakat');
+    $('#start-fasts').hidden = hideFasts;
+    const fn = $('#fitr-next');
+    fn.setAttribute('href', hideFasts ? '#ledger' : '#fasts');
+    fn.textContent = hideFasts ? 'Next: my ledger →' : 'Next: missed fasts →';
+
+    const steps = [];
+    if (!hideZakat) steps.push('Zakat');
+    steps.push('Zakat al-Fitr');
+    if (!hideFasts) steps.push('Missed fasts');
+    steps.push('My ledger', 'My plan');
+    const answered = ['wealth', 'gold', 'fasts'].some((k) => a[k]);
+    $('#applies-sum').innerHTML = answered
+      ? `Your steps: <b>${steps.join(' → ')}</b>${a.wealth === 'no' ? '<br><span class="muted small">Zakat isn’t due below the nisab. You can still give sadaqah.</span>' : ''}`
+      : '';
+  }
 
   // ---------- giving plan ----------
   const PLAN_TYPES = ['zakat', 'fitr', 'fidya', 'kaffarah'];
@@ -716,6 +812,7 @@
 
   function renderAll(full) {
     if (full) { renderGoldList(); renderFastList(); }
+    renderApplies();
     renderQuick();
     renderZakat();
     renderGoldValues();

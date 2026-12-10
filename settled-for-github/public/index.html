@@ -38,6 +38,25 @@
         <p class="lede">Zakat, Zakat al-Fitr, Fidya and Kaffarah, worked out in plain words. Log what you’ve already given, anywhere. Pay the rest. Be done.</p>
       </div>
 
+      <div class="card applies" id="applies">
+        <div class="card-head">
+          <h2>What applies to me?</h2>
+          <span class="pill">4 quick questions</span>
+        </div>
+        <p class="muted small">Answer these and Settled only shows the steps you need. Skip any you’re not sure about.</p>
+        <div class="q-list">
+          <div class="q"><span id="q-wealth-text">Do your cash, savings, gold and investments add up to more than the nisab?</span>
+            <div class="seg" role="group" aria-label="Wealth above nisab"><button data-action="applies" data-key="wealth" data-value="yes">Yes</button><button data-action="applies" data-key="wealth" data-value="no">No</button><button data-action="applies" data-key="wealth" data-value="">Not sure</button></div></div>
+          <div class="q"><span>Do you own any gold or silver, including jewellery?</span>
+            <div class="seg" role="group" aria-label="Own gold or silver"><button data-action="applies" data-key="gold" data-value="yes">Yes</button><button data-action="applies" data-key="gold" data-value="no">No</button><button data-action="applies" data-key="gold" data-value="">Not sure</button></div></div>
+          <div class="q"><span>Did you miss or break any fasts, this Ramadan or last year’s that you haven’t made up?</span>
+            <div class="seg" role="group" aria-label="Missed fasts"><button data-action="applies" data-key="fasts" data-value="yes">Yes</button><button data-action="applies" data-key="fasts" data-value="no">No</button><button data-action="applies" data-key="fasts" data-value="">Not sure</button></div></div>
+          <div class="q"><span>How many people are in your household, including children? <small class="muted">Zakat al-Fitr is due for each of them.</small></span>
+            <div class="stepper small-stepper"><button class="round" data-action="people-minus" aria-label="One fewer person">−</button><div><output id="applies-people">1</output></div><button class="round" data-action="people-plus" aria-label="One more person">+</button></div></div>
+        </div>
+        <p class="applies-sum" id="applies-sum"></p>
+      </div>
+
       <div class="card quick">
         <div class="card-head">
           <h2>60-second estimate</h2>
@@ -59,8 +78,8 @@
         </div>
         <div class="quick-result" id="quick-result"></div>
         <div class="actions">
-          <a class="btn primary" href="#zakat">Work it out properly →</a>
-          <a class="btn ghost" href="#fasts">I missed some fasts</a>
+          <a class="btn primary" href="#zakat" id="start-next">Work it out properly →</a>
+          <a class="btn ghost" href="#fasts" id="start-fasts">I missed some fasts</a>
         </div>
       </div>
 
@@ -100,6 +119,11 @@
             <span>Fidya per day (one person’s meals)</span>
             <div class="money"><span>$</span><input inputmode="decimal" data-path="settings.fidyaPerDay" /></div>
           </label>
+          <label class="field">
+            <span>Expected Eid al-Fitr date</span>
+            <input type="date" data-path="settings.eidDate" />
+            <small>Depends on the moon sighting. Update it when your masjid announces.</small>
+          </label>
         </div>
         <p class="note">Prices are examples until you change them. Check today’s gold and silver price before you rely on the result.</p>
       </details>
@@ -131,7 +155,7 @@
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" id="gold-card">
             <div class="card-head"><h3>Gold and jewellery</h3><button class="btn small" data-action="add-gold">+ Add an item</button></div>
             <p class="muted small">No need for a jeweller. Enter the weight and karat (it’s usually stamped: 24, 22, 21, 18 or 14).</p>
             <div id="gold-list"></div>
@@ -191,9 +215,10 @@
         </div>
         <p class="muted center" id="fitr-rate"></p>
         <div class="big-number" id="fitr-due"></div>
+        <div class="countdown" id="fitr-countdown"></div>
         <p class="note center">The head of the household usually pays for everyone they support.</p>
       </div>
-      <div class="actions end"><a class="btn primary" href="#fasts">Next: missed fasts →</a></div>
+      <div class="actions end"><a class="btn primary" href="#fasts" id="fitr-next">Next: missed fasts →</a></div>
     </section>
 
     <!-- FASTS -->
@@ -210,6 +235,7 @@
             <div id="fast-list"></div>
             <p class="muted small" id="fast-empty">No missed fasts? Great — skip ahead.</p>
           </div>
+          <div class="card" id="makeup-card" hidden></div>
           <div class="card" id="kaffarah-card" hidden>
             <h3>About Kaffarah</h3>
             <p>Kaffarah is <b>fasting 60 days in a row</b> for each fast. Feeding 60 people is only for someone who genuinely can’t fast them.</p>
