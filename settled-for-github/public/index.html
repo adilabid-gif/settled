@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Adā · أداء — know what you owe this Ramadan</title>
+  <title>Ada — know what you owe this Ramadan</title>
   <meta name="description" content="Work out your Zakat, Zakat al-Fitr, Fidya and Kaffarah, count what you've already given, and give the rest to LaunchGood campaigns over the last 10 nights." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%234AA567'/%3E%3Cpath d='M10 16.5l4 4 8-9' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,27 +13,26 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#start" aria-label="Adā home">
+    <a class="brand" href="#start" aria-label="Ada home">
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15"/><path d="M10 16.5l4 4 8-9"/></svg></span>
-      <span class="brand-name">Adā <span class="brand-ar" lang="ar" title="Adā’: fulfilling what is due, on time">أداء</span></span>
+      <span class="brand-name">Ada</span>
     </a>
     <div class="top-actions"><button class="privacy-chip" id="hide-btn" data-action="hide" aria-pressed="false">Hide amounts</button></div>
   </header>
 
   <nav class="progress" aria-label="Steps">
-    <a href="#start" data-step="start"><i>1</i><span>Start</span></a>
-    <a href="#owe" data-step="owe"><i>2</i><span>What I owe</span></a>
-    <a href="#given" data-step="given"><i>3</i><span>Already given</span></a>
-    <a href="#cart" data-step="cart"><i>4</i><span>Giving cart</span></a>
-    <a href="#schedule" data-step="schedule"><i>5</i><span>When to give</span></a>
-    <a href="#done" data-step="done"><i>6</i><span>Done</span></a>
+    <a href="#start" data-step="start"><i>1</i><span>Tell Ada</span></a>
+    <a href="#plan" data-step="plan"><i>2</i><span>Your plan</span></a>
+    <a href="#tonight" data-step="give"><i>3</i><span>Give</span></a>
   </nav>
 
   <main id="app">
     <!-- 1 START -->
     <section class="view" id="view-start">
-      <div class="card welcome" id="welcome">
-        <div class="welcome-art"><svg class="lanterns" viewBox="0 0 160 170" aria-hidden="true"><g transform="translate(30 0)"><g class="sw"><line x1="0" y1="0" x2="0" y2="34" stroke="#C9A24D" stroke-width="1.2"/>
+      <div class="band hero-band">
+        <div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="moon" aria-hidden="true"></div>
+        <div class="hero-lamps" aria-hidden="true"><svg class="lanterns" viewBox="0 0 160 170" aria-hidden="true"><g transform="translate(30 0)"><g class="sw"><line x1="0" y1="0" x2="0" y2="34" stroke="#C9A24D" stroke-width="1.2"/>
 <g transform="translate(0 34) scale(0.8)"><circle cx="0" cy="2" r="3" fill="none" stroke="#C9A24D" stroke-width="1.5"/>
 <path d="M-9 8h18l-3 -3h-12z" fill="#C9A24D"/>
 <path d="M-12 8h24l6 14v26l-6 12h-24l-6 -12v-26z" fill="#FFF6DE" stroke="#C9A24D" stroke-width="1.6"/>
@@ -51,107 +50,92 @@
 <path d="M-12 8h24l6 14v26l-6 12h-24l-6 -12v-26z" fill="#FFF6DE" stroke="#C9A24D" stroke-width="1.6"/>
 <path d="M-7 46v-16a7 7 0 0 1 14 0v16z" fill="#F6D98A" opacity=".85"/>
 <path d="M-15 22h30M-15 48h30" stroke="#C9A24D" stroke-width="1.2"/>
-<path d="M-12 60h24l-5 7h-14z" fill="#C9A24D"/><path d="M0 67v8" stroke="#C9A24D" stroke-width="1.5"/><circle cx="0" cy="77" r="2.2" fill="#C9A24D"/></g></g></g></svg><svg class="scene" viewBox="0 0 600 180" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="g0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFBF3"/><stop offset="1" stop-color="#E4F3E8"/></linearGradient><mask id="m0"><rect width="600" height="180" fill="#fff"/><circle cx="494" cy="50" r="26" fill="#000"/></mask></defs><rect width="600" height="180" fill="url(#g0)"/><g fill="none" stroke="#4AA567" stroke-opacity=".14" stroke-width="1.5"><rect x="40" y="-10" width="70" height="70" transform="rotate(45 75 25)"/><rect x="40" y="-10" width="70" height="70"/></g><circle cx="480" cy="58" r="30" fill="#D9B45A" mask="url(#m0)"/><g fill="#D9B45A"><path d='M70 33l2.0 5.0 5.0 2.0-5.0 2.0-2.0 5.0-2.0-5.0-5.0-2.0 5.0-2.0z' opacity='0.9'/><path d='M150 66l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.6'/><path d='M250 25l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z' opacity='0.8'/><path d='M330 58.5l1.0 2.5 2.5 1.0-2.5 1.0-1.0 2.5-1.0-2.5-2.5-1.0 2.5-1.0z' opacity='0.5'/><path d='M400 22l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.7'/><path d='M560 86l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.6'/><path d='M205 92l0.8 2.2 2.2 0.8-2.2 0.8-0.8 2.2-0.8-2.2-2.2-0.8 2.2-0.8z' opacity='0.45'/></g><path d="M0 180V140h40v-20a20 20 0 0 1 40 0v20h30V96l6-12 6 12v44h40v-30a34 34 0 0 1 68 0v30h30v-16a16 16 0 0 1 32 0v16h40V90l6-12 6 12v50h44v-22a24 24 0 0 1 48 0v22h40v-14a14 14 0 0 1 28 0v14h40V100l6-12 6 12v40h36v40z" fill="#4AA567" opacity=".18"/><path d="M0 180v-22h60a26 26 0 0 1 52 0h70v-34l5-10 5 10v34h60a44 44 0 0 1 88 0h60v-28l5-10 5 10v28h70a24 24 0 0 1 48 0h72v22z" fill="#4AA567" opacity=".32"/></svg></div>
-        <h1>Assalamu alaikum. Let’s get your Ramadan giving settled.</h1>
-        <p class="lede">Adā works out what you owe, counts what you’ve already given, and helps you give the rest on LaunchGood, one night at a time.</p>
-        <figure class="verse">
-          <p class="ar" lang="ar" dir="rtl">يُرِيدُ ٱللَّهُ بِكُمُ ٱلْيُسْرَ وَلَا يُرِيدُ بِكُمُ ٱلْعُسْرَ</p>
-          <blockquote>“Allah desireth for you ease; He desireth not hardship for you.”</blockquote>
-          <figcaption>Al-Baqarah 2:185</figcaption>
-        </figure>
-        <ol class="welcome-steps">
-          <li><b>Work out what you owe</b><span>Zakat, Zakat al-Fitr and any missed fasts, in plain words.</span></li>
-          <li><b>Count what you’ve given</b><span>So you never pay twice.</span></li>
-          <li><b>Pick where it goes</b><span>We suggest trusted campaigns. You decide.</span></li>
-          <li><b>Give night by night</b><span>A short list for each of the last 10 nights, with reminders.</span></li>
-        </ol>
-        <p class="welcome-meta"><span>About 5 minutes</span><span>No account</span><span>Private to this device</span></p>
-        <div class="welcome-ctas"><button class="btn primary big" data-action="welcome">Let’s start</button>
-          <button class="btn big talk-cta" data-action="talk-open"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Or just tell Adā</button></div>
-      </div>
-      <div id="start-body">
-      <div id="start-status"></div>
-      <div class="card talk" id="talk">
-        <div class="talk-head"><h2>Just tell Adā</h2>
-          <p class="muted small">Say what you have and who you pay for, in your own words. Adā fills in the answers for you to check, works out what you owe and picks campaigns.</p></div>
-        <div class="talk-box">
-          <textarea id="talk-text" rows="3" aria-label="Tell Adā in your own words" placeholder="For example: I have 2 lakh in the bank and 3 tolas of 22 karat gold. We’re 6 people. I missed 4 fasts when I was sick."></textarea>
-          <button class="mic" data-action="mic" aria-label="Speak" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-        </div>
-        <div class="talk-actions"><button class="btn primary" data-action="talk-go">Work it out</button><span class="muted small" id="talk-hint"></span></div>
-        <div id="talk-result" aria-live="polite"></div>
-      </div>
-      <div class="hero art">
-        <div class="hero-lanterns"><svg class="lanterns" viewBox="0 0 160 170" aria-hidden="true"><g transform="translate(30 0)"><g class="sw"><line x1="0" y1="0" x2="0" y2="34" stroke="#C9A24D" stroke-width="1.2"/>
-<g transform="translate(0 34) scale(0.8)"><circle cx="0" cy="2" r="3" fill="none" stroke="#C9A24D" stroke-width="1.5"/>
-<path d="M-9 8h18l-3 -3h-12z" fill="#C9A24D"/>
-<path d="M-12 8h24l6 14v26l-6 12h-24l-6 -12v-26z" fill="#FFF6DE" stroke="#C9A24D" stroke-width="1.6"/>
-<path d="M-7 46v-16a7 7 0 0 1 14 0v16z" fill="#F6D98A" opacity=".85"/>
-<path d="M-15 22h30M-15 48h30" stroke="#C9A24D" stroke-width="1.2"/>
-<path d="M-12 60h24l-5 7h-14z" fill="#C9A24D"/><path d="M0 67v8" stroke="#C9A24D" stroke-width="1.5"/><circle cx="0" cy="77" r="2.2" fill="#C9A24D"/></g></g></g><g transform="translate(80 0)"><g class="sw"><line x1="0" y1="0" x2="0" y2="12" stroke="#C9A24D" stroke-width="1.2"/>
-<g transform="translate(0 12) scale(1)"><circle cx="0" cy="2" r="3" fill="none" stroke="#C9A24D" stroke-width="1.5"/>
-<path d="M-9 8h18l-3 -3h-12z" fill="#C9A24D"/>
-<path d="M-12 8h24l6 14v26l-6 12h-24l-6 -12v-26z" fill="#FFF6DE" stroke="#C9A24D" stroke-width="1.6"/>
-<path d="M-7 46v-16a7 7 0 0 1 14 0v16z" fill="#F6D98A" opacity=".85"/>
-<path d="M-15 22h30M-15 48h30" stroke="#C9A24D" stroke-width="1.2"/>
-<path d="M-12 60h24l-5 7h-14z" fill="#C9A24D"/><path d="M0 67v8" stroke="#C9A24D" stroke-width="1.5"/><circle cx="0" cy="77" r="2.2" fill="#C9A24D"/></g></g></g><g transform="translate(130 0)"><g class="sw"><line x1="0" y1="0" x2="0" y2="48" stroke="#C9A24D" stroke-width="1.2"/>
-<g transform="translate(0 48) scale(0.7)"><circle cx="0" cy="2" r="3" fill="none" stroke="#C9A24D" stroke-width="1.5"/>
-<path d="M-9 8h18l-3 -3h-12z" fill="#C9A24D"/>
-<path d="M-12 8h24l6 14v26l-6 12h-24l-6 -12v-26z" fill="#FFF6DE" stroke="#C9A24D" stroke-width="1.6"/>
-<path d="M-7 46v-16a7 7 0 0 1 14 0v16z" fill="#F6D98A" opacity=".85"/>
-<path d="M-15 22h30M-15 48h30" stroke="#C9A24D" stroke-width="1.2"/>
-<path d="M-12 60h24l-5 7h-14z" fill="#C9A24D"/><path d="M0 67v8" stroke="#C9A24D" stroke-width="1.5"/><circle cx="0" cy="77" r="2.2" fill="#C9A24D"/></g></g></g></svg></div><div class="hero-scene"><svg class="scene" viewBox="0 0 600 180" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFBF3"/><stop offset="1" stop-color="#E4F3E8"/></linearGradient><mask id="m2"><rect width="600" height="180" fill="#fff"/><circle cx="494" cy="50" r="26" fill="#000"/></mask></defs><rect width="600" height="180" fill="url(#g2)"/><g fill="none" stroke="#4AA567" stroke-opacity=".14" stroke-width="1.5"><rect x="40" y="-10" width="70" height="70" transform="rotate(45 75 25)"/><rect x="40" y="-10" width="70" height="70"/></g><circle cx="480" cy="58" r="30" fill="#D9B45A" mask="url(#m2)"/><g fill="#D9B45A"><path d='M70 33l2.0 5.0 5.0 2.0-5.0 2.0-2.0 5.0-2.0-5.0-5.0-2.0 5.0-2.0z' opacity='0.9'/><path d='M150 66l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.6'/><path d='M250 25l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z' opacity='0.8'/><path d='M330 58.5l1.0 2.5 2.5 1.0-2.5 1.0-1.0 2.5-1.0-2.5-2.5-1.0 2.5-1.0z' opacity='0.5'/><path d='M400 22l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.7'/><path d='M560 86l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.6'/><path d='M205 92l0.8 2.2 2.2 0.8-2.2 0.8-0.8 2.2-0.8-2.2-2.2-0.8 2.2-0.8z' opacity='0.45'/></g><path d="M0 180V140h40v-20a20 20 0 0 1 40 0v20h30V96l6-12 6 12v44h40v-30a34 34 0 0 1 68 0v30h30v-16a16 16 0 0 1 32 0v16h40V90l6-12 6 12v50h44v-22a24 24 0 0 1 48 0v22h40v-14a14 14 0 0 1 28 0v14h40V100l6-12 6 12v40h36v40z" fill="#4AA567" opacity=".18"/><path d="M0 180v-22h60a26 26 0 0 1 52 0h70v-34l5-10 5 10v34h60a44 44 0 0 1 88 0h60v-28l5-10 5 10v28h70a24 24 0 0 1 48 0h72v22z" fill="#4AA567" opacity=".32"/></svg></div>
-        <div class="hero-text">
-          <h1>Know what you owe this Ramadan. Give it. Be done.</h1>
-          <p class="lede">Zakat, Zakat al-Fitr and missed fasts, worked out in plain words, then given to trusted LaunchGood campaigns over the last 10 nights.</p>
-          <p class="hero-verse"><span class="ar" lang="ar" dir="rtl">يُرِيدُ ٱللَّهُ بِكُمُ ٱلْيُسْرَ وَلَا يُرِيدُ بِكُمُ ٱلْعُسْرَ</span><span class="en">“Allah desireth for you ease; He desireth not hardship for you.” · 2:185</span></p>
-        </div>
-      </div>
-      <div class="card">
-        <h2>A few quick questions</h2>
-        <div class="q">
-          <span>Do you have savings, gold, silver or investments?</span>
-          <div class="seg" role="group" aria-label="Savings or investments">
-            <button data-action="applies" data-key="wealth" data-value="yes">Yes</button>
-            <button data-action="applies" data-key="wealth" data-value="no">No</button>
+<path d="M-12 60h24l-5 7h-14z" fill="#C9A24D"/><path d="M0 67v8" stroke="#C9A24D" stroke-width="1.5"/><circle cx="0" cy="77" r="2.2" fill="#C9A24D"/></g></g></g></svg></div>
+        <div class="hero-grid">
+          <div class="hero-copy reveal">
+            <span class="eyebrow">Ramadan 1448 · Zakat · Zakat al-Fitr · missed fasts</span>
+            <h1>Tell Ada what you have.<br /><em>Ada does the rest.</em></h1>
+            <p class="lede">Ada works out what you owe, picks trusted LaunchGood campaigns, and spreads your giving over the last 10 nights.</p>
+            <p class="hero-verse"><span class="ar" lang="ar" dir="rtl">يُرِيدُ ٱللَّهُ بِكُمُ ٱلْيُسْرَ</span><span class="en">“Allah desireth for you ease.” Al-Baqarah 2:185</span></p>
+            <ul class="trust"><li>About a minute</li><li>No account</li><li>Stays on this phone</li></ul>
+          </div>
+          <div class="talk-panel reveal d1" id="talk">
+            <div id="start-status"></div>
+            <label class="talk-label" for="talk-text">Say it in your own words</label>
+            <div class="talk-box">
+              <textarea id="talk-text" rows="4" placeholder="For example: I have 2 lakh in the bank and 3 tolas of 22 karat gold. We’re 6 people. I missed 4 fasts when I was sick."></textarea>
+              <button class="mic" data-action="mic" aria-label="Speak" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+            </div>
+            <div class="examples" aria-label="Examples you can tap">
+              <button class="chip" data-action="example" data-text="I have 5 lakh in the bank. We are 5 people.">5 lakh in the bank, 5 of us</button>
+              <button class="chip" data-action="example" data-text="About £12,000 in savings and 20 grams of 22 karat gold. Family of four.">£12k savings + gold</button>
+              <button class="chip" data-action="example" data-text="$40,000 in my account, $8,000 in shares. Just me. I missed 3 fasts when I was sick.">$40k, missed 3 fasts</button>
+            </div>
+            <div class="talk-actions"><button class="btn primary big" data-action="talk-go">Work it out</button><span class="small" id="talk-hint"></span></div>
+            <div id="talk-result" aria-live="polite"></div>
           </div>
         </div>
-        <div class="q">
-          <span>Did you miss or break any fasts?</span>
-          <div class="seg" role="group" aria-label="Missed fasts">
-            <button data-action="applies" data-key="fasts" data-value="yes">Yes</button>
-            <button data-action="applies" data-key="fasts" data-value="no">No</button>
+      </div>
+
+      <div class="band quick-band">
+        <div class="quick-head reveal"><h2>Prefer to tap?</h2><p class="muted">Four quick answers. Skip anything that doesn’t apply.</p></div>
+        <div class="quick-grid">
+          <div class="qtile reveal">
+            <span class="qicon" aria-hidden="true">🏦</span>
+            <label for="q-cash"><b>Savings and cash</b><span class="muted small">Bank, cash at home, savings</span></label>
+            <div class="money"><span class="sym">$</span><input id="q-cash" inputmode="decimal" data-path="zakat.cash" placeholder="0" /></div>
+          </div>
+          <div class="qtile reveal d1">
+            <span class="qicon" aria-hidden="true">✨</span>
+            <label for="q-gold"><b>Gold</b><span class="muted small">Jewellery or coins. Leave empty if none.</span></label>
+            <div class="qrow"><input id="q-gold" inputmode="decimal" placeholder="0" aria-label="How much gold" />
+              <select id="q-gold-unit" aria-label="Unit"><option value="gram">grams</option><option value="tola">tolas</option></select>
+              <select id="q-gold-karat" aria-label="Karat"><option>24</option><option selected>22</option><option>21</option><option>18</option><option>14</option></select></div>
+          </div>
+          <div class="qtile reveal d2">
+            <span class="qicon" aria-hidden="true">👨‍👩‍👧</span>
+            <span class="qlabel"><b>People you pay Zakat al-Fitr for</b><span class="muted small">You, plus anyone you support, children too</span></span>
+            <div class="stepper">
+              <button class="round" data-action="people" data-step="-1" aria-label="One fewer person">−</button>
+              <output class="people-out">1</output>
+              <button class="round" data-action="people" data-step="1" aria-label="One more person">+</button>
+            </div>
+          </div>
+          <div class="qtile reveal d3">
+            <span class="qicon" aria-hidden="true">🌙</span>
+            <label for="q-fast-days"><b>Missed fasts</b><span class="muted small">From this Ramadan or last. 0 if none.</span></label>
+            <div class="qrow"><input id="q-fast-days" inputmode="numeric" placeholder="0" aria-label="How many fasts" />
+              <select id="q-fast-reason" aria-label="Why"></select></div>
           </div>
         </div>
-        <div class="q">
-          <span>How many people are in your household, including children?</span>
-          <div class="stepper">
-            <button class="round" data-action="people" data-step="-1" aria-label="One fewer person">−</button>
-            <output class="people-out">1</output>
-            <button class="round" data-action="people" data-step="1" aria-label="One more person">+</button>
+        <details class="more-opts">
+          <summary>Currency and school of thought</summary>
+          <div class="more-grid">
+            <label class="field"><span>Currency</span>
+              <select data-path="settings.currency" aria-label="Currency">
+                <option value="USD">US dollar ($)</option>
+                <option value="GBP">British pound (£)</option>
+                <option value="EUR">Euro (€)</option>
+                <option value="PKR">Pakistani rupee (Rs)</option>
+              </select></label>
+            <label class="field"><span>School of thought</span>
+              <select data-path="settings.school" aria-label="School of thought">
+                <option value="unsure">I'm not sure (cautious)</option>
+                <option value="hanafi">Hanafi</option>
+                <option value="shafii">Shafi'i</option>
+                <option value="maliki">Maliki</option>
+                <option value="hanbali">Hanbali</option>
+              </select></label>
           </div>
-        </div>
-        <div class="q">
-          <span>Which currency do you use?</span>
-          <select data-path="settings.currency" aria-label="Currency">
-            <option value="USD">US dollar ($)</option>
-            <option value="GBP">British pound (£)</option>
-            <option value="EUR">Euro (€)</option>
-            <option value="PKR">Pakistani rupee (Rs)</option>
-          </select>
-        </div>
-        <div class="q">
-          <span>Which school of thought do you follow? <details class="tip inline"><summary aria-label="Why we ask">Why we ask</summary><p>Scholars differ on a few things, like whether gold jewellery you wear counts for Zakat. We'll show you where it matters. Not sure? Choose “I'm not sure” and we'll use the cautious option.</p></details></span>
-          <select data-path="settings.school" aria-label="School of thought">
-            <option value="unsure">I'm not sure</option>
-            <option value="hanafi">Hanafi</option>
-            <option value="shafii">Shafi'i</option>
-            <option value="maliki">Maliki</option>
-            <option value="hanbali">Hanbali</option>
-          </select>
-        </div>
+          <p class="muted small">Scholars differ on a few things, like whether gold you wear counts for Zakat. Not sure? Ada uses the cautious option.</p>
+        </details>
+        <div class="quick-cta"><button class="btn primary big" data-action="quick-go">See my plan <span aria-hidden="true">→</span></button></div>
       </div>
-      </div>
+    </section>
+
+    <!-- YOUR PLAN -->
+    <section class="view" id="view-plan">
+      <div id="plan-body"></div>
     </section>
 
     <!-- 2 OWE -->
@@ -319,7 +303,7 @@
           <select id="browse-place" aria-label="Place"></select>
           <label class="check slim"><input type="checkbox" id="browse-zakat" /> <span>Zakat-eligible only</span></label>
         </div>
-        <details class="tip"><summary>What does Zakat-eligible mean?</summary><p>LaunchGood has checked that these campaigns can accept Zakat. Adā only suggests them for your Zakat and Zakat al-Fitr. Feeding campaigns are suggested for Fidya and Kaffarah.</p></details>
+        <details class="tip"><summary>What does Zakat-eligible mean?</summary><p>LaunchGood has checked that these campaigns can accept Zakat. Ada only suggests them for your Zakat and Zakat al-Fitr. Feeding campaigns are suggested for Fidya and Kaffarah.</p></details>
         <div class="results" id="browse-results"></div>
         <div class="center"><button class="btn" data-action="browse-more" id="browse-more" hidden>Show more</button></div>
       </div>
@@ -358,7 +342,7 @@
   </div>
 
   <footer class="foot">
-    <p>Adā is a helper, not a fatwa. For complex cases, please ask a scholar you trust.</p>
+    <p>Ada is a helper, not a fatwa. For complex cases, please ask a scholar you trust.</p>
     <button class="link" data-action="reset">Clear my data</button>
   </footer>
   <div class="toast" id="toast" role="status"></div>

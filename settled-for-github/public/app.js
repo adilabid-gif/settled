@@ -1,4 +1,4 @@
-/* Adā — front end. One guided flow: Start → What I owe → Already given → Giving cart → When to give → Done.
+/* Ada — front end. One guided flow: Start → What I owe → Already given → Giving cart → When to give → Done.
  * Vanilla JS, no build step. Everything the person enters stays in this browser (localStorage). */
 (function () {
   const R = window.SettledRules;
@@ -59,6 +59,11 @@
   const TYPES = ['zakat', 'fitr', 'fidya', 'kaffarah'];
   const LABEL = { zakat: 'Zakat', fitr: 'Zakat al-Fitr', fidya: 'Fidya', kaffarah: 'Kaffarah', sadaqah: 'Sadaqah' };
   const STEPS = ['start', 'owe', 'given', 'cart', 'schedule', 'done'];
+  // Three steps the donor sees: Tell Ada -> Your plan -> Give. The detail screens belong to "Your plan".
+  const VIEWS = ['start', 'plan', 'owe', 'given', 'cart', 'schedule', 'tonight', 'done'];
+  const FLOW = ['start', 'plan', 'give'];
+  const stepOf = (v) => (v === 'start' ? 0 : v === 'tonight' || v === 'done' ? 2 : v === 'family' ? -1 : 1);
+  const DETAIL = ['owe', 'given', 'cart', 'schedule'];
   const SETTINGS = {
     school: 'unsure', goldPerGram: '120.11', silverPerGram: '1.43', fitrPerPerson: '10', fidyaPerDay: '15',
     nisabBasis: 'silver', ramadanStart: '2027-02-08', eidDate: '2027-03-10', currency: 'USD',
@@ -93,6 +98,16 @@
     try {
       const raw = localStorage.getItem(STORE_KEY);
       if (raw) s = deepMerge(s, JSON.parse(raw));
+      else {
+        // First visit: pick the currency from the phone's region (it can be changed).
+        const langs = (navigator.languages || [navigator.language || '']).join(' ');
+        const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '');
+        const code = /-PK\b/i.test(langs) || /Karachi/.test(tz) ? 'PKR'
+          : /-GB\b/i.test(langs) || /London/.test(tz) ? 'GBP'
+          : /-(DE|FR|NL|BE|ES|IT|IE|AT|FI|PT)\b/i.test(langs) || /^Europe\/(Paris|Berlin|Amsterdam|Brussels|Madrid|Rome|Dublin|Vienna|Helsinki|Lisbon)/.test(tz) ? 'EUR' : 'USD';
+        s.settings.currency = code;
+        PRICE_KEYS.forEach((k) => { s.settings[k] = CURRENCIES[code][k]; });
+      }
     } catch (e) { /* storage unavailable: run in memory */ }
     // New default prices and amounts reach people who haven't changed them themselves.
     if (s.settingsVersion !== SETTINGS_VERSION) {
@@ -183,18 +198,19 @@
   function current() {
     const v = (location.hash || '#start').slice(1);
     if (v.startsWith('family=')) return 'family';
-    return STEPS.includes(v) || v === 'tonight' ? v : 'start';
+    return VIEWS.includes(v) ? v : 'start';
   }
   function route() {
     const view = current();
-    const idx = STEPS.indexOf(view);
+    const idx = stepOf(view);
     $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${view}`));
     $$('.progress a').forEach((a) => {
-      const i = STEPS.indexOf(a.dataset.step);
+      const i = FLOW.indexOf(a.dataset.step);
       a.classList.toggle('active', i === idx);
       a.classList.toggle('done', i < idx);
       if (i === idx) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');
     });
+    if (view === 'plan') renderPlan();
     if (view === 'start') renderStart();
     if (view === 'owe') renderOwe(true);
     if (view === 'given') renderGiven();
@@ -203,10 +219,13 @@
     if (view === 'done') renderDone();
     if (view === 'tonight') renderTonight();
     if (view === 'family') renderFamilyView();
-    if (['start', 'cart', 'schedule', 'tonight', 'done'].includes(view)) checkClosed();
+    if (['plan', 'cart', 'schedule', 'tonight', 'done'].includes(view)) checkClosed();
     syncSym();
     document.body.classList.toggle('is-family', view === 'family');
-    document.body.classList.toggle('no-bar', view === 'tonight' || view === 'family' || (view === 'start' && !state.welcomed));
+    document.body.classList.toggle('no-bar', ['start', 'tonight', 'family', 'done'].includes(view));
+    document.body.classList.toggle('is-start', view === 'start');
+    document.body.classList.toggle('is-detail', DETAIL.includes(view));
+    requestAnimationFrame(() => { countUp(); reveal(); });
     renderBar();
     window.scrollTo(0, 0);
   }
@@ -214,19 +233,25 @@
 
   function renderBar() {
     const view = current();
-    const idx = STEPS.indexOf(view);
-    if (idx < 0) return;
-    $('#bar-back').style.visibility = idx === 0 ? 'hidden' : 'visible';
-    const next = $('#bar-next');
-    next.hidden = view === 'done';
-    next.textContent = view === 'schedule' ? 'Finish' : 'Continue';
-    const o = owed();
-    const left = leftBy(true);
+    if (view !== 'plan' && !DETAIL.includes(view)) return;
+    const back = $('#bar-back'); const next = $('#bar-next');
+    const o = owed(); const left = leftBy(true);
+    back.style.visibility = 'visible';
+    next.hidden = false;
+    if (view === 'plan') {
+      back.style.visibility = 'hidden';
+      next.textContent = 'Save my plan';
+      $('#bar-mid').innerHTML = sum(o) ? `Left to give<b>${fmt(sum(left))}</b>` : '';
+      next.disabled = !state.cart.length;
+      return;
+    }
+    next.disabled = false;
+    back.textContent = '← My plan';
+    next.textContent = 'Done';
     let mid = '';
     if (view === 'owe') mid = `You owe<b>${fmt(sum(o))}</b>`;
-    if (view === 'given' || view === 'done') mid = `Left to give<b>${fmt(sum(left))}</b>`;
+    if (view === 'given' || view === 'schedule') mid = `Left to give<b>${fmt(sum(left))}</b>`;
     if (view === 'cart') { const c = cartBy(); mid = `In your cart<b>${fmt(r2(sum(c) + c.sadaqah))}</b>`; }
-    if (view === 'schedule') mid = `Left to give<b>${fmt(sum(left))}</b>`;
     $('#bar-mid').innerHTML = mid;
   }
 
@@ -260,8 +285,13 @@
       if (item) { item.amount = el.value; item.edited = true; save(); renderCover(); renderBar(); }
       return;
     }
-    if (el.dataset.boost !== undefined) { state.schedule.boost = Number(el.value); save(); renderSchedule(); const r = $('[data-boost]'); if (r) r.focus(); return; }
-    if (el.dataset.place !== undefined) { state.schedule.place = el.value; save(); renderSchedule(); return; }
+    if (el.dataset.boost !== undefined) {
+      state.schedule.boost = Number(el.value); save();
+      const host = el.closest('.boost'); if (host) { const t = document.createElement('div'); t.innerHTML = boostHtml(); const fresh = t.firstElementChild; host.querySelector('.boost-word').textContent = fresh.querySelector('.boost-word').textContent; const bb = host.querySelector('.boost-bars'); const nb = fresh.querySelector('.boost-bars'); if (bb && nb) bb.innerHTML = nb.innerHTML; }
+      if (current() === 'schedule') { renderSchedule(); const r = $('[data-boost]'); if (r) r.focus(); }
+      return;
+    }
+    if (el.dataset.place !== undefined) { state.schedule.place = el.value; save(); if (current() === 'plan') renderPlan(); else renderSchedule(); return; }
     if (el.dataset.fam !== undefined) {
       const row = famRows()[Number(el.dataset.i)];
       if (row) { row[el.dataset.fam] = el.dataset.fam === 'people' ? Math.max(0, Math.min(40, Math.round(Number(el.value) || 0))) : el.value.slice(0, 40); save(); renderFamilySummary(); }
@@ -291,8 +321,12 @@
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const a = btn.dataset.action;
-    if (a === 'next') { const i = STEPS.indexOf(current()); go(STEPS[Math.min(STEPS.length - 1, i + 1)]); }
-    else if (a === 'back') { const i = STEPS.indexOf(current()); go(STEPS[Math.max(0, i - 1)]); }
+    if (a === 'next') { if (current() === 'plan') savePlan(); else go('plan'); }
+    else if (a === 'back') go('plan');
+    else if (a === 'quick-go') quickGo();
+    else if (a === 'example') { $('#talk-text').value = btn.dataset.text; talkGo(); }
+    else if (a === 'swap-item') swapItem(btn.dataset.id, btn);
+    else if (a === 'save-plan') savePlan();
     else if (a === 'applies') { state.applies[btn.dataset.key] = btn.dataset.value; save(); renderStart(); }
     else if (a === 'people') {
       state.fitr.people = Math.max(0, Math.min(40, (Number(state.fitr.people) || 0) + Number(btn.dataset.step)));
@@ -327,10 +361,10 @@
     }
     else if (a === 'suggest') suggest();
     else if (a === 'add-campaign') addCampaign(btn.dataset.id);
-    else if (a === 'remove-item') { state.cart = state.cart.filter((x) => x.id !== btn.dataset.id); save(); renderCartList(); renderCover(); renderResults(); renderBar(); }
+    else if (a === 'remove-item') { state.cart = state.cart.filter((x) => x.id !== btn.dataset.id); save(); if (current() === 'plan') { autoTried = true; renderPlan(); } else { renderCartList(); renderCover(); renderResults(); renderBar(); } }
     else if (a === 'browse-more') browse(false);
     else if (a === 'browse-retry') browse(true);
-    else if (a === 'mode') { state.schedule.mode = btn.dataset.value; state.schedule.respreadFrom = null; save(); renderSchedule(); }
+    else if (a === 'mode') { state.schedule.mode = btn.dataset.value; state.schedule.respreadFrom = null; save(); if (current() === 'plan') renderPlan(); else renderSchedule(); }
     else if (a === 'gift-done') giftDone(btn.dataset.key);
     else if (a === 'gift-undo') giftUndo(btn.dataset.key);
     else if (a === 'copy') copyAmount(Number(btn.dataset.amount));
@@ -350,7 +384,6 @@
     else if (a === 'fam-given') { const k = btn.dataset.k; state.familyGiven[k] = !state.familyGiven[k]; save(); renderFamilyView(); }
     else if (a === 'respread') respread();
     else if (a === 'hide') { state.hideAmounts = !state.hideAmounts; save(); applyHide(); route(); }
-    else if (a === 'share-card') shareCard();
     else if (a === 'welcome') { state.welcomed = true; save(); route(); }
     else if (a === 'calendar') downloadCalendar();
     else if (a === 'share') share();
@@ -379,14 +412,33 @@
   // ---------- 1. start ----------
   function renderPeople() { $$('.people-out').forEach((o) => { o.textContent = Number(state.fitr.people) || 0; }); }
   function renderStart() {
-    $('#welcome').hidden = !!state.welcomed;
-    $('#start-status').innerHTML = state.welcomed && state.cart.length ? statusCardHtml() : '';
-    $('#start-body').hidden = !state.welcomed;
-    $$('[data-action="applies"]').forEach((b) => {
-      const on = state.applies[b.dataset.key] === b.dataset.value;
-      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-    });
+    const st = $('#start-status');
+    st.innerHTML = state.cart.length ? `<div class="welcome-back"><span>Welcome back. Your plan is saved.</span><a class="btn small primary" href="#plan">Open my plan</a></div>` : '';
+    const sel = $('#q-fast-reason');
+    if (!sel.options.length) sel.innerHTML = Object.keys(R.FAST_REASONS).map((k) => `<option value="${k}">${esc(SHORT_REASON[k][0].toUpperCase() + SHORT_REASON[k].slice(1))}</option>`).join('');
+    const g = state.zakat.goldItems[0];
+    if (g && document.activeElement !== $('#q-gold')) { $('#q-gold').value = g.grams; $('#q-gold-unit').value = 'gram'; $('#q-gold-karat').value = String(g.karat); }
+    const fg = state.fasts.groups[0];
+    if (fg && document.activeElement !== $('#q-fast-days')) { $('#q-fast-days').value = fg.days; sel.value = fg.reason; }
     renderPeople();
+  }
+  // "Prefer to tap?": the four quick answers become the plan.
+  function quickGo() {
+    const grams = num($('#q-gold').value) * (Lsn.UNIT_GRAMS[$('#q-gold-unit').value] || 1);
+    const others = state.zakat.goldItems.slice(1);
+    if (grams > 0) {
+      state.zakat.goldItems = [{ grams: String(r2(grams)), karat: Number($('#q-gold-karat').value) || 22, worn: (state.zakat.goldItems[0] || {}).worn || false }].concat(others);
+    } else state.zakat.goldItems = others;
+    const days = Math.round(num($('#q-fast-days').value));
+    const reason = $('#q-fast-reason').value || 'temporary';
+    if (days > 0) { state.fasts.groups = [{ days: String(days), reason }].concat(state.fasts.groups.slice(1)); state.applies.fasts = 'yes'; }
+    else { state.fasts.groups = state.fasts.groups.slice(1); if (!state.fasts.groups.length) state.applies.fasts = 'no'; }
+    const z = state.zakat;
+    const hasWealth = ['cash', 'owedToYou', 'crypto', 'businessStock', 'shares', 'retirement', 'silverGrams'].some((k) => num(z[k]) > 0) || z.goldItems.length;
+    state.applies.wealth = hasWealth ? 'yes' : 'no';
+    state.welcomed = true;
+    if (!sum(owed())) { save(); toast('Nothing is owed from those answers. Add your savings, people for Zakat al-Fitr, or missed fasts.', 4500); return; }
+    save(); go('plan');
   }
 
   // ---------- 2. what I owe ----------
@@ -448,12 +500,13 @@
       const parts = [];
       if (r.makeUp) parts.push(`Make up ${r.makeUp} fast${r.makeUp > 1 ? 's' : ''}`);
       if (r.fidya) parts.push(`pay Fidya ${fmt(r.fidya)}`);
-      if (r.kaffarahDays) parts.push(state.fasts.cannotFast60 ? `Kaffarah: feed 60 people for each fast (${fmt(r.kaffarah)})` : `Kaffarah: fast 60 days in a row${r.kaffarahDays > 1 ? ` for each of the ${r.kaffarahDays} fasts` : ''}`);
+      if (r.kaffarahDays) parts.push(state.fasts.cannotFast60 ? `Kaffarah: feed 60 people${r.kaffarahDays > 1 ? ` for each of the ${r.kaffarahDays} fasts` : ''} (${fmt(r.kaffarah)})` : `Kaffarah: fast 60 days in a row${r.kaffarahDays > 1 ? ` for each of the ${r.kaffarahDays} fasts` : ''}`);
+      if (!r.kaffarahDays && (r.reason === 'ateDeliberately' || r.reason === 'intercourse') && f.kaffarahDays) parts.push('this is covered by the one Kaffarah above');
       if (!parts.length) parts.push('Nothing to do');
       const verdict = parts.join(', and ');
       return `<div class="fast-item">
         <div><span class="muted small">${r.days} day${r.days > 1 ? 's' : ''} · ${esc(R.FAST_REASONS[r.reason] || '')}</span><div class="verdict">${esc(verdict.charAt(0).toUpperCase() + verdict.slice(1))}</div></div>
-        <span class="why">${esc(r.notes[0] || '')}</span>
+        <span class="why">${r.notes.map(esc).join('<br>')}</span>
         <button class="icon-btn" data-action="remove-fast" data-index="${i}" aria-label="Remove">✕</button>
       </div>`;
     }).join('');
@@ -466,10 +519,11 @@
       <button class="round" data-action="count" data-key="${key}" data-step="1" aria-label="One more done">+</button></div></div>`;
     const o = owed();
     $('#fast-summary').innerHTML = !f.results.length ? '' :
-      (f.kaffarahDays ? `<label class="check"><input type="checkbox" data-action="cannot-fast" ${state.fasts.cannotFast60 ? 'checked' : ''} /> <span>I can’t fast 60 days in a row, so I’ll feed 60 people instead (${fmt(f.kaffarah)})</span></label>` : '') +
+      (f.kaffarahDays ? `<label class="check"><input type="checkbox" data-action="cannot-fast" ${state.fasts.cannotFast60 ? 'checked' : ''} /> <span>I truly can’t fast 60 days in a row (for example, health), so I’ll feed 60 people instead${f.kaffarahDays > 1 ? ' for each' : ''} (${fmt(f.kaffarah)}). Only then is there anything to pay.</span></label>` : '') +
       (f.makeUp ? counter('Make-up fasts done', 'madeUp', state.fasts.madeUp, f.makeUp) : '') +
       (kDays && !state.fasts.cannotFast60 ? counter('Kaffarah days fasted', 'kaffarahDone', state.fasts.kaffarahDone, kDays) : '') +
-      `<p class="fast-sum"><b>To pay for missed fasts: ${fmt(o.fidya + o.kaffarah)}</b></p>`;
+      (o.fidya + o.kaffarah ? `<p class="fast-sum"><b>To pay for missed fasts: ${fmt(o.fidya + o.kaffarah)}</b></p>`
+        : `<p class="fast-sum"><b>Nothing to pay.</b> ${f.kaffarahDays || f.makeUp ? 'You fast instead: that’s what’s asked of you here.' : ''}</p>`);
     $('#fasts-tag').textContent = showFasts ? fmt(o.fidya + o.kaffarah) : '';
   }
   function localDate(str) {
@@ -679,13 +733,19 @@
     if (!el) return;
     let html = browseState.items.map(campaignCard).join('');
     if (browseState.loading) html += '<p class="loading">Loading campaigns…</p>';
-    else if (browseState.error) html += '<p class="error">Campaigns couldn’t load. If Adā was asleep, it can take a minute to wake up. <button class="link" data-action="browse-retry">Try again</button></p>';
+    else if (browseState.error) html += '<p class="error">Campaigns couldn’t load. If Ada was asleep, it can take a minute to wake up. <button class="link" data-action="browse-retry">Try again</button></p>';
     else if (!browseState.items.length) html += '<p class="error">No campaigns match. ' + ($('#browse-zakat').checked ? 'Try a different search, or untick “Zakat-eligible only” to see campaigns for Sadaqah.' : 'Try a different search.') + '</p>';
     el.innerHTML = html;
     $('#browse-more').hidden = browseState.loading || browseState.error || !browseState.hasMore;
   }
 
-  async function suggest() {
+  let suggesting = false;
+  async function suggest(quiet) {
+    if (suggesting) return;
+    suggesting = true;
+    try { await suggestInner(quiet); } finally { suggesting = false; if (current() === 'plan') renderPlan(); }
+  }
+  async function suggestInner(quiet) {
     if (state.prefs.text) {
       const parsed = P.parseIntentKeywords(state.prefs.text);
       parsed.causes.forEach((c) => { if (!state.prefs.causes.includes(c)) state.prefs.causes.push(c); });
@@ -693,8 +753,8 @@
       renderPrefs();
     }
     const todo = TYPES.filter((t) => uncovered(t) > 0);
-    if (!todo.length) { toast(sum(owed()) > 0 ? 'Your cart already covers everything you owe. Tap Continue to choose your nights.' : 'Nothing to give yet. Go back to What I owe and fill in what applies.', 4500); return; }
-    const btn = $('[data-action="suggest"]');
+    if (!todo.length) { if (quiet) return; toast(sum(owed()) > 0 ? 'Your cart already covers everything you owe. Tap Continue to choose your nights.' : 'Nothing to give yet. Go back to What I owe and fill in what applies.', 4500); return; }
+    const btn = $('[data-action="suggest"]') || document.createElement('button');
     btn.disabled = true; btn.textContent = 'Finding campaigns…';
     let added = 0;
     let failed = false;
@@ -712,7 +772,7 @@
     }
     btn.disabled = false; btn.textContent = 'Suggest campaigns';
     save(); renderCartList(); renderCover(); renderResults(); renderBar();
-    if (added) toast(`Added ${added} campaign${added > 1 ? 's' : ''} to your cart`);
+    if (added) toast(quiet ? `Ada picked ${added} campaign${added > 1 ? 's' : ''} for you` : `Added ${added} campaign${added > 1 ? 's' : ''} to your cart`);
     else toast(failed ? 'Campaigns couldn’t load. Check your connection, wait a moment, then tap Suggest campaigns again.' : 'No campaigns match those choices. Untick a cause or place, then tap Suggest campaigns again.', 5000);
   }
 
@@ -900,7 +960,7 @@
       const d = new Date(eid); d.setDate(d.getDate() - 2);
       const m = maghribAt(d) || new Date(d.getFullYear(), d.getMonth(), d.getDate(), 20);
       lines.push('BEGIN:VEVENT', `UID:settled-fitr-${utc}@settled`, `DTSTAMP:${utc}`, `DTSTART:${utcStamp(m)}`, `DTEND:${utcStamp(new Date(m.getTime() + 30 * 60000))}`,
-        `SUMMARY:${icsEsc('Zakat al-Fitr: is it given? It’s due before Eid prayer')}`, `DESCRIPTION:${icsEsc(`Check in Adā: ${link}`)}`, `URL:${link}`,
+        `SUMMARY:${icsEsc('Zakat al-Fitr: is it given? It’s due before Eid prayer')}`, `DESCRIPTION:${icsEsc(`Check in Ada: ${link}`)}`, `URL:${link}`,
         'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Zakat al-Fitr due before Eid', 'END:VALARM', 'END:VEVENT');
     }
     lines.push('END:VCALENDAR');
@@ -945,7 +1005,7 @@
       </div>
       ${missed.length ? `<div class="card"><h2>Missed a night?</h2><p class="muted small">It’s not too late. Give them now, or spread them over the nights you have left.</p><div class="done-actions left"><button class="btn small primary" data-action="respread">Spread over the nights left</button></div>${missed.map((n) => map[n].filter((g) => !given.has(g.key)).map((g) => giftRow(g, given)).join('')).join('')}</div>` : ''}
       <div class="center"><a class="btn" href="#schedule">See all nights</a> <a class="btn ghost" href="#done">My progress</a></div>
-      <p class="muted small center">Tip: add Adā to your home screen. Your plan is saved on this phone.</p>`;
+      <p class="muted small center">Tip: add Ada to your home screen. Your plan is saved on this phone.</p>`;
   }
 
   // ---------- status card (top of Done, Tonight and Start) ----------
@@ -964,7 +1024,7 @@
     if (!totalOwed) return '';
     const left = sum(leftBy(true));
     let line; let btn;
-    if (left === 0) { line = 'Everything is given. Alhamdulillah.'; btn = '<a class="btn primary" href="#done">See my Adā card</a>'; }
+    if (left === 0) { line = 'Everything is given. Alhamdulillah.'; btn = '<a class="btn primary" href="#done">See my Ada card</a>'; }
     else if (!state.cart.length) { line = 'Next: choose where your giving goes.'; btn = '<a class="btn primary" href="#cart">Choose campaigns</a>'; }
     else if (state.schedule.mode === 'now') { line = 'Next: give the rest, all at once.'; btn = '<a class="btn primary" href="#schedule">Give now</a>'; }
     else {
@@ -981,7 +1041,7 @@
       <p class="status-line">${line}</p>${btn}</div>`;
   }
 
-  // ---------- 6. done: the Adā card ----------
+  // ---------- 6. done: the Ada card ----------
   const HIJRI_YEAR = 1448; // Ramadan 2027
   function obligationRows() {
     const o = owed(); const p = paid(true); const c = cartBy();
@@ -1010,15 +1070,14 @@
         <span class="sc-amt">${fmt(r.paid)} of ${fmt(r.owed)}</span></li>`).join('')}</ul>
       ${settled
         ? `<p class="sc-foot">Your Ramadan dues are settled. May Allah accept it from you.${p.sadaqah ? ` Plus ${fmt(p.sadaqah)} of extra charity.` : ''}</p>
-           <div class="done-actions"><button class="btn primary big" data-action="share-card">Share my Adā card</button></div>
-           <p class="muted small center">The picture you share shows ticks, never amounts.</p>`
+`
         : `<p class="sc-foot">${rows.filter((r) => r.state === 'ok').length} of ${rows.length} settled. Each tick turns green once it’s all given.</p>`}
     </div>`;
     const next = settled ? '' : `<div class="card"><h2>What happens next</h2><ol class="next-list">
         <li>Add the reminders to your calendar, so you get a nudge each giving night. ${state.cart.length && state.schedule.mode !== 'now' ? '<button class="link" data-action="calendar">Add reminders</button>' : ''}</li>
-        <li>On each night, open Adā. It opens straight to that night’s list.</li>
+        <li>On each night, open Ada. It opens straight to that night’s list.</li>
         <li>Tap Give, give on LaunchGood, come back and tap Done. About a minute.</li>
-        <li>When every tick is green, share your Adā card.</li>
+        <li>When every tick is green, your Ramadan giving is settled.</li>
       </ol></div>`;
     const verse = `<figure class="verse card">
         <p class="ar" lang="ar" dir="rtl">ٱلَّذِينَ يُنفِقُونَ أَمْوَٰلَهُم بِٱلَّيْلِ وَٱلنَّهَارِ سِرًّا وَعَلَانِيَةً فَلَهُمْ أَجْرُهُمْ عِندَ رَبِّهِمْ وَلَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ</p>
@@ -1029,57 +1088,16 @@
     renderFamilyCard();
   }
 
-  async function shareCard() {
-    const rows = obligationRows();
-    const W = 1080, H = 1350;
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const x = cv.getContext('2d');
-    try { await document.fonts.ready; } catch (e) { /* ignore */ }
-    const F = (w, size) => `${w} ${size}px 'Plus Jakarta Sans', system-ui, sans-serif`;
-    x.fillStyle = '#EDF7F0'; x.fillRect(0, 0, W, H);
-    const card = (cx, cy, cw, ch, r) => { x.beginPath(); x.moveTo(cx + r, cy); x.arcTo(cx + cw, cy, cx + cw, cy + ch, r); x.arcTo(cx + cw, cy + ch, cx, cy + ch, r); x.arcTo(cx, cy + ch, cx, cy, r); x.arcTo(cx, cy, cx + cw, cy, r); x.closePath(); };
-    x.fillStyle = '#fff'; card(80, 120, W - 160, H - 240, 40); x.fill();
-    const check = (cx, cy, rad, on) => {
-      x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2);
-      if (on) { x.fillStyle = '#4AA567'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = rad / 5; x.lineCap = 'round'; x.lineJoin = 'round';
-        x.beginPath(); x.moveTo(cx - rad * 0.4, cy + rad * 0.05); x.lineTo(cx - rad * 0.1, cy + rad * 0.35); x.lineTo(cx + rad * 0.45, cy - rad * 0.3); x.stroke(); }
-      else { x.strokeStyle = '#D4D4D4'; x.lineWidth = 4; x.stroke(); }
-    };
-    check(W / 2, 290, 70, true);
-    x.textAlign = 'center'; x.fillStyle = '#000';
-    x.font = F(700, 72); x.fillText('Adā', W / 2, 450);
-    x.font = "400 44px 'Amiri', serif"; x.fillStyle = '#3B8A54'; x.fillText('أداء', W / 2, 510);
-    x.font = F(500, 32); x.fillStyle = '#525252'; x.fillText(`Ramadan ${HIJRI_YEAR}`, W / 2, 560);
-    x.textAlign = 'left';
-    rows.forEach((r, i) => {
-      const y = 680 + i * 110;
-      x.fillStyle = '#E5E7EB'; x.fillRect(180, y - 62, W - 360, 2);
-      check(220, y, 26, r.state === 'ok');
-      x.fillStyle = '#000'; x.font = F(600, 44); x.fillText(r.label, 280, y + 15);
-    });
-    x.textAlign = 'center'; x.fillStyle = '#3B8A54'; x.font = F(600, 34);
-    x.fillText('My Ramadan dues are settled. Alhamdulillah.', W / 2, H - 250);
-    x.fillStyle = '#525252'; x.font = F(500, 28); x.fillText('Work out yours with Adā', W / 2, H - 195);
-    x.fillText(location.host, W / 2, H - 155);
-    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
-    if (!blob) { toast('Couldn’t make the picture on this browser. Take a screenshot of your Adā card instead.', 4500); return; }
-    const file = new File([blob], 'settled.png', { type: 'image/png' });
-    try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: 'My Ramadan dues are settled ✓', url: appUrl('') }); return; }
-    } catch (e) { if (e && e.name === 'AbortError') return; }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'settled.png';
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast('Saved your Adā card. Share it from your photos or downloads.', 4000);
-  }
+
 
   async function share() {
     const text = 'My Ramadan dues are settled ✓ Zakat, Zakat al-Fitr and missed fasts, all worked out and given. Work out yours:';
     const url = location.origin + location.pathname;
     try {
-      if (navigator.share) { await navigator.share({ title: 'Adā', text, url }); return; }
+      if (navigator.share) { await navigator.share({ title: 'Ada', text, url }); return; }
       await navigator.clipboard.writeText(`${text} ${url}`);
       toast('Copied. Paste it anywhere.');
-    } catch (e) { if (e && e.name !== 'AbortError') toast('Couldn’t share from this browser. Take a screenshot of your Adā card instead.', 4500); }
+    } catch (e) { if (e && e.name !== 'AbortError') toast('Couldn’t share from this browser. Take a screenshot of your Ada card instead.', 4500); }
   }
 
 
@@ -1214,7 +1232,7 @@
     const fresh = (state.swaps || []).filter((x) => !x.seen);
     if (!fresh.length) return '';
     return `<div class="card swap-note" role="status"><h2>We changed ${fresh.length === 1 ? 'a campaign' : `${fresh.length} campaigns`} in your plan</h2>
-      <ul>${fresh.map((x) => `<li>“${esc(x.from.title)}” ${x.reason === 'funded' ? 'is fully funded' : 'has ended'}, so Adā put in a similar ${x.type === 'zakat' || x.type === 'fitr' ? 'Zakat-verified ' : ''}campaign: ${campLink(x.to)}. Same amount, same nights.</li>`).join('')}</ul>
+      <ul>${fresh.map((x) => `<li>“${esc(x.from.title)}” ${x.reason === 'funded' ? 'is fully funded' : 'has ended'}, so Ada put in a similar ${x.type === 'zakat' || x.type === 'fitr' ? 'Zakat-verified ' : ''}campaign: ${campLink(x.to)}. Same amount, same nights.</li>`).join('')}</ul>
       <div class="done-actions left"><button class="btn small primary" data-action="swaps-ok">OK</button> <a class="btn small" href="#cart">Choose a different one</a></div></div>`;
   }
   async function checkClosed() {
@@ -1255,7 +1273,7 @@
     }
     if (!swapped) return;
     save(); route();
-    toast(swapped === 1 ? 'A campaign in your plan ended, so Adā swapped in a similar one.' : `${swapped} campaigns in your plan ended, so Adā swapped in similar ones.`, 4500);
+    toast(swapped === 1 ? 'A campaign in your plan ended, so Ada swapped in a similar one.' : `${swapped} campaigns in your plan ended, so Ada swapped in similar ones.`, 4500);
   }
 
   // ---------- family Fitr by link ----------
@@ -1290,7 +1308,7 @@
       <button class="link" data-action="fam-add">+ Add someone who pays</button>
       <div id="fam-sum" class="fam-sum"></div>
       <div class="done-actions left"><button class="btn primary small" data-action="fam-share">Share family link</button></div>
-      <p class="muted small">Names stay in the link itself. Adā doesn’t store them anywhere.</p>`;
+      <p class="muted small">Names stay in the link itself. Ada doesn’t store them anywhere.</p>`;
     renderFamilySummary();
   }
   const b64u = {
@@ -1329,13 +1347,13 @@
   function renderFamilyView() {
     const el = $('#family-body');
     const f = readFamily();
-    if (!f) { el.innerHTML = '<div class="card empty-card"><h1>This link didn’t open</h1><p>It may have been cut short when it was copied. Ask for it to be sent again.</p><a class="btn primary" href="#start">Open Adā</a></div>'; return; }
+    if (!f) { el.innerHTML = '<div class="card empty-card"><h1>This link didn’t open</h1><p>It may have been cut short when it was copied. Ask for it to be sent again.</p><a class="btn primary" href="#start">Open Ada</a></div>'; return; }
     const people = f.rows.reduce((t, r) => t + r.people, 0);
     const money = (n) => fmtIn(f.code === 'PKR' ? Math.round(n) : r2(n), f.code);
     const days = f.eid ? Math.round((f.eid - today()) / DAY) : null;
     const eidLine = f.eid ? `Due before Eid prayer${days !== null && days >= 0 ? ` · Eid is ${days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`} (${esc(dayLabel(f.eid))})` : ''}` : 'Due before Eid prayer';
     const give = f.camp ? `<a class="btn small primary" href="${esc(safeLink(f.camp.url))}" target="_blank" rel="noopener">Give</a>` : '<a class="btn small primary" href="https://www.launchgood.com" target="_blank" rel="noopener">Give on LaunchGood</a>';
-    el.innerHTML = `<div class="card tonight-card"><div class="night-sky">${NIGHT_SCENE}<div class="night-sky-text"><span class="eyebrow">Zakat al-Fitr · shared with Adā</span><h1>Your Fitr for ${people} is ready</h1></div></div>
+    el.innerHTML = `<div class="card tonight-card"><div class="night-sky">${NIGHT_SCENE}<div class="night-sky-text"><span class="eyebrow">Zakat al-Fitr · shared with Ada</span><h1>Your Fitr for ${people} is ready</h1></div></div>
       <p class="lede"><b>${money(f.per * people)}</b> in all · ${money(f.per)} for each person. ${eidLine}.</p>
       ${f.camp ? `<p class="muted small">Campaign: ${campLink(f.camp)}</p>` : ''}
       ${f.rows.length > 1 || famMe === null ? '<h2 class="fam-h">Who pays for whom</h2>' : ''}
@@ -1348,11 +1366,11 @@
             : `<button class="btn small" data-action="fam-me" data-i="${i}">This is me</button>`}</div></div>`;
       }).join('')}</div>
       <p class="muted small">Ticks are saved on this phone only.</p></div>
-      <div class="center"><a class="btn" href="#start">Work out my own with Adā</a></div>`;
+      <div class="center"><a class="btn" href="#start">Work out my own with Ada</a></div>`;
   }
 
 
-  // ---------- just tell Adā: speak or type, Adā fills everything in ----------
+  // ---------- just tell Ada: speak or type, Ada fills everything in ----------
   // The built-in reader (listen.js) only picks out facts. The tested rules engine does every sum.
   const Lsn = window.AdaListen;
   let heard = null;
@@ -1395,7 +1413,7 @@
     const text = $('#talk-text').value.trim();
     if (!text) { talkHint('Say or type a sentence first.'); return; }
     const f = Lsn.clean(Lsn.parse(text));
-    const intent = P.parseIntentKeywords(text);
+    const intent = P.parseIntentKeywords(text.replace(/\b(hanafi|shafi'?i|maliki|hanbali)\s+school\b|\bschool of thought\b/gi, ' '));
     f.causes = intent.causes; f.countries = intent.countries;
     heard = f;
     if (Lsn.isEmpty(f) && !f.causes.length && !f.countries.length) {
@@ -1490,9 +1508,153 @@
     save(); hydrate();
     $('#talk-result').innerHTML = '';
     if (next === 'owe') { go('owe'); toast('Filled in from what you said. Check each part.', 3500); return; }
-    go('cart');
-    toast('Finding campaigns for you…', 6000);
-    await suggest();
+    go('plan');
+  }
+
+
+  // ---------- your plan: one screen ----------
+  let autoTried = false;
+  const ICON = { zakat: '◆', fitr: '☾', fidya: '🍲', kaffarah: '🤲', sadaqah: '♡' };
+  function obligationTiles() {
+    const o = owed();
+    const z = zakatResult();
+    const fr = fitrResult();
+    const fa = fastsResult();
+    const p = paid(true);
+    const tiles = [];
+    const tile = (t, amount, line, extra) => {
+      const given = p[t] || 0;
+      return `<a class="otile reveal" href="#owe" data-type="${t}"><span class="oicon" aria-hidden="true">${ICON[t]}</span>
+        <span class="olabel">${LABEL[t]}${extra || ''}</span>
+        <span class="oamt">${fmt(amount)}</span>
+        <span class="oline">${line}</span>
+        ${given ? `<span class="ogiven">${fmt(Math.min(given, amount))} given</span>` : ''}</a>`;
+    };
+    if (o.zakat) tiles.push(tile('zakat', o.zakat, `2.5% of the ${fmt(z.net)} you have`));
+    else if (state.applies.wealth === 'yes' && z.gross > 0) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.zakat}</span><span class="olabel">Zakat</span><span class="oamt">Nothing due</span><span class="oline">What you have is below the nisab (the minimum)</span></a>`);
+    if (o.fitr) tiles.push(tile('fitr', o.fitr, `${fr.people} ${fr.people === 1 ? 'person' : 'people'} × ${fmt(fr.perPerson)}`, ' <span class="due-tag">Before Eid</span>'));
+    if (o.fidya) tiles.push(tile('fidya', o.fidya, 'One meal for each day you can’t make up'));
+    if (o.kaffarah) tiles.push(tile('kaffarah', o.kaffarah, `Feeding 60 people${fa.kaffarahDays > 1 ? ` × ${fa.kaffarahDays}` : ''}, as you can’t fast`));
+    if (fa.kaffarahDays && !state.fasts.cannotFast60) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.kaffarah}</span><span class="olabel">Kaffarah</span><span class="oamt">Nothing to pay</span><span class="oline">Fast 60 days in a row${fa.kaffarahDays > 1 ? ` (× ${fa.kaffarahDays})` : ''}. Can’t? Tap to change.</span></a>`);
+    if (fa.makeUp) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">☪</span><span class="olabel">Make-up fasts</span><span class="oamt">${fa.makeUp} to fast</span><span class="oline">Nothing to pay. Fast them before next Ramadan.</span></a>`);
+    return tiles.join('');
+  }
+  function planCard(i) {
+    const img = safeImg(i.campaign.image);
+    const other = inCampaignCurrency(num(i.amount), i.campaign.currency);
+    return `<article class="pcard" data-id="${esc(i.id)}">
+      <div class="pimg" ${img ? `style="background-image:url('${esc(img)}'), linear-gradient(135deg, #1D4B35, #4AA567)"` : ''}><span class="ptype t-${esc(i.type)}">${LABEL[i.type]}</span></div>
+      <div class="pbody">
+        ${campLink(i.campaign)}
+        <span class="porg">${esc(i.campaign.org || '')}</span>
+        <div class="pfoot"><span class="pamt">${fmt(num(i.amount))}${other ? `<small>${esc(other)}</small>` : ''}</span>
+          <span class="pacts"><button class="icon-btn" data-action="swap-item" data-id="${esc(i.id)}" aria-label="Swap for another campaign" title="Swap for another campaign">↻</button>
+          <button class="icon-btn" data-action="remove-item" data-id="${esc(i.id)}" aria-label="Remove" title="Remove">✕</button></span></div>
+      </div></article>`;
+  }
+  function renderPlan() {
+    const el = $('#plan-body');
+    const o = owed();
+    const total = sum(o);
+    const left = leftBy(true);
+    const p = paid(true);
+    const paidTotal = TYPES.reduce((t, k) => t + Math.min(p[k], o[k]), 0);
+    if (!total) {
+      el.innerHTML = `<div class="band plan-hero"><div class="plan-head"><span class="eyebrow">Your plan</span><h1>Nothing is owed yet</h1>
+        <p class="lede">Tell Ada about your savings, your household and any missed fasts.</p>
+        <div class="done-actions left"><a class="btn primary big" href="#start">Tell Ada</a> <a class="btn" href="#owe">Fill in the details</a></div></div>
+        <div class="otiles">${obligationTiles()}</div></div>`;
+      renderBar();
+      return;
+    }
+    const c = cartBy();
+    const uncoveredTotal = TYPES.reduce((t, k) => t + Math.max(0, r2(leftBy(false)[k] - c[k])), 0);
+    if (!autoTried && uncoveredTotal > 0.5 && !suggesting) { autoTried = true; suggest(true); }
+    const items = state.cart.filter((i) => num(i.amount) > 0);
+    const cards = suggesting && !items.length
+      ? '<article class="pcard skel"></article><article class="pcard skel"></article><article class="pcard skel"></article>'
+      : items.map(planCard).join('');
+    const coverage = uncoveredTotal > 0.5
+      ? `<span class="pill warn">${fmt(uncoveredTotal)} still to place</span>`
+      : '<span class="pill ok">Everything is placed ✓</span>';
+    const mode = state.schedule.mode;
+    const opt = (v, t, d) => `<button class="${mode === v ? 'on' : ''}" data-action="mode" data-value="${v}" aria-pressed="${mode === v}"><b>${t}</b>${d}</button>`;
+    const first = giveNights()[0];
+    const fd = first ? nightDate(first) : null;
+    const days = fd ? Math.round((fd - today()) / DAY) : null;
+    el.innerHTML = `${swapNoticeHtml()}${fitrWarningHtml()}
+      <div class="band plan-hero">
+        <div class="plan-head reveal"><span class="eyebrow">Your plan · Ramadan 1448</span>
+          <h1>You owe <span class="count" data-to="${total}">${fmt(total)}</span></h1>
+          <p class="lede">${paidTotal ? `${fmt(paidTotal)} already given, so <b>${fmt(sum(left))}</b> is left. ` : ''}Tap any part to see how it was worked out.</p></div>
+        <div class="otiles">${obligationTiles()}</div>
+        <p class="plan-links"><a href="#given">Already given some? Add it</a><a href="#owe">Change the details</a></p>
+      </div>
+      <div class="band where-band">
+        <div class="band-head reveal"><div><h2>Where it goes</h2><p class="muted small">Zakat and Zakat al-Fitr only go to Zakat-verified campaigns. Tap a name to see it on LaunchGood.</p></div>${coverage}</div>
+        <div class="carousel" tabindex="0" aria-label="Campaigns in your plan">${cards}
+          <a class="pcard addcard" href="#cart"><span aria-hidden="true">＋</span><b>Add or browse campaigns</b><span class="muted small">Choose your own, or change amounts</span></a></div>
+        ${suggesting ? '<p class="muted small">Ada is picking campaigns for you…</p>' : ''}
+      </div>
+      <div class="band when-band">
+        <div class="band-head reveal"><div><h2>When you give</h2><p class="muted small">${mode === 'now' ? 'All at once, whenever you’re ready.' : `One or two gifts a night.${days > 0 ? ` Your first night is in <b>${days} day${days === 1 ? '' : 's'}</b>.` : ''}`}</p></div></div>
+        <div class="mode three">${opt('every', 'Every night', 'Nights 21 to 29')}${opt('odd', 'Odd nights', '21, 23, 25, 27, 29')}${opt('now', 'All at once', 'Give it all now')}</div>
+        ${mode !== 'now' && items.length ? boostHtml() : ''}
+        ${mode !== 'now' && items.length ? `<div class="remind-inline"><span class="muted small">A reminder at Maghrib on each giving night, in your calendar.</span><button class="btn small" data-action="calendar">Add reminders</button></div>` : ''}
+      </div>`;
+    renderBar();
+    requestAnimationFrame(() => { countUp(); reveal(); });
+  }
+  function savePlan() {
+    if (!state.cart.length) { toast('Add at least one campaign first.'); return; }
+    state.planSaved = true; save();
+    go(state.schedule.mode === 'now' ? 'schedule' : 'tonight');
+    setTimeout(() => toast('Plan saved. Ada will be here each night.', 3500), 300);
+  }
+  const poolCache = {};
+  async function swapItem(id, btn) {
+    const item = state.cart.find((x) => x.id === id);
+    if (!item) return;
+    const card = btn && btn.closest('.pcard'); if (card) card.classList.add('swapping');
+    try {
+      const key = item.type;
+      if (!poolCache[key]) {
+        const qs = new URLSearchParams({ type: key === 'sadaqah' ? 'sadaqah' : key, pool: '1', causes: state.prefs.causes.join(','), countries: state.prefs.countries.join(',') });
+        const data = await getJSON(`/api/campaigns?${qs}`);
+        if (data.source !== 'launchgood') throw new Error('unavailable');
+        poolCache[key] = data.campaigns;
+      }
+      const inCart = new Set(state.cart.map((x) => x.campaign.id));
+      const options = poolCache[key].filter((c) => !inCart.has(String(c.id)) && (key === 'sadaqah' || allowedTypes(c).includes(key)));
+      if (!options.length) { toast('No other campaigns match right now. Tap “Add or browse campaigns” to choose one.', 4000); if (card) card.classList.remove('swapping'); return; }
+      const pick = options[Math.floor(Math.random() * Math.min(options.length, 6))];
+      item.campaign = slim(pick); item.why = '';
+      save(); renderPlan();
+      const fresh = $(`.pcard[data-id="${CSS.escape(id)}"]`); if (fresh) fresh.classList.add('swapped');
+      toast(`Swapped in “${pick.title}”`);
+    } catch (e) {
+      if (card) card.classList.remove('swapping');
+      toast('Campaigns couldn’t load. If Ada was asleep, it can take a minute to wake up. Try again.', 4000);
+    }
+  }
+  // Numbers that count up, and sections that rise in as they appear.
+  function countUp() {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $$('.count[data-to]').forEach((el) => {
+      if (el.dataset.done === el.dataset.to || state.hideAmounts) return;
+      el.dataset.done = el.dataset.to;
+      const to = Number(el.dataset.to); if (reduce || !to) { el.textContent = fmt(to); return; }
+      const t0 = performance.now(); const dur = 900;
+      const step = (t) => { const k = Math.min(1, (t - t0) / dur); const e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(cur() === 'PKR' ? Math.round(to * e) : r2(to * e)); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  let io;
+  function reveal() {
+    const els = $$('.reveal:not(.in)');
+    if (!('IntersectionObserver' in window)) { els.forEach((e) => e.classList.add('in')); return; }
+    if (!io) io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }), { threshold: 0, rootMargin: '0px 0px -40px 0px' });
+    els.forEach((e) => io.observe(e));
   }
 
   // ---------- misc ----------
@@ -1522,8 +1684,8 @@
   initTalk();
   applyHide();
   // Coming back with a plan: open tonight's list during the nights, or your progress otherwise.
-  if (!location.hash && state.cart.length && state.welcomed) {
-    location.replace('#' + (nightNow() && state.schedule.mode !== 'now' ? 'tonight' : 'done'));
+  if (!location.hash && state.cart.length) {
+    location.replace('#' + (state.planSaved ? (nightNow() && state.schedule.mode !== 'now' ? 'tonight' : 'done') : 'plan'));
   }
   route();
 })();

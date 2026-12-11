@@ -1,5 +1,5 @@
 /*
- * Adā listener: turns what a donor says ("2 lakh in the bank, 3 tolas of 22 karat gold, we're 6")
+ * Ada listener: turns what a donor says ("2 lakh in the bank, 3 tolas of 22 karat gold, we're 6")
  * into plain facts for the calculator. It never calculates anything: the rules engine does that.
  * The same facts shape comes back from the AI reader on the server, when one is set up.
  */

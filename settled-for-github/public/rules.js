@@ -266,8 +266,29 @@
     return r;
   }
 
+  // Several broken fasts: Hanafi scholars hold that one Kaffarah covers them all (if in the same Ramadan and no
+  // Kaffarah was done in between). Maliki, Shafi'i and Hanbali scholars count one Kaffarah for each day.
+  // Refs: SeekersGuidance, "How Many Expiations Are Required For Multiple Broken Fasts?";
+  // Darul Iftaa Birmingham via IslamQA.org, "How many kaffarahs one needs to do for breaking the fasts multiple times".
+  const KAFFARAH_ONE_COVERS_ALL = 'In the Hanafi school, one Kaffarah covers all the fasts broken in the same Ramadan, as long as you didn’t complete a Kaffarah in between.';
+  const KAFFARAH_PER_DAY = 'The Maliki, Shafi’i and Hanbali schools count one Kaffarah for each day broken. Hanafi scholars say one covers them all in the same Ramadan. Shown here as the cautious option. Ask a scholar you trust.';
+
   function calculateFasts(groups, school, fidyaPerDay) {
     const results = (groups || []).map((g) => assessFast(g, school, fidyaPerDay));
+    const kTotal = results.reduce((s, r) => s + r.kaffarahDays, 0);
+    if (kTotal > 1) {
+      if (school === 'hanafi') {
+        let first = true;
+        results.forEach((r) => {
+          if (!r.kaffarahDays) return;
+          if (first) { r.kaffarahDays = 1; r.kaffarah = round2(KAFFARAH_MEALS * num(fidyaPerDay)); first = false; }
+          else { r.kaffarahDays = 0; r.kaffarah = 0; }
+          r.notes.push(KAFFARAH_ONE_COVERS_ALL);
+        });
+      } else {
+        results.forEach((r) => { if (r.kaffarahDays) r.notes.push(KAFFARAH_PER_DAY); });
+      }
+    }
     return {
       results,
       makeUp: results.reduce((s, r) => s + r.makeUp, 0),

@@ -25,6 +25,10 @@ let f = R.calculateFasts([{days:5,reason:'temporary'}],'hanafi',15); assert.stri
 f = R.calculateFasts([{days:30,reason:'permanent'}],'hanafi',15); assert.strictEqual(f.fidya,450);
 f = R.calculateFasts([{days:1,reason:'ateDeliberately'}],'hanafi',15); assert.strictEqual(f.kaffarah,900);
 f = R.calculateFasts([{days:1,reason:'ateDeliberately'}],'shafii',15); assert.strictEqual(f.kaffarah,0);
+// Several broken fasts: one Kaffarah for Hanafi, one per day otherwise.
+f = R.calculateFasts([{days:3,reason:'ateDeliberately'},{days:1,reason:'intercourse'}],'hanafi',5); assert.strictEqual(f.kaffarahDays,1); assert.strictEqual(f.kaffarah,300);
+f = R.calculateFasts([{days:3,reason:'ateDeliberately'}],'maliki',5); assert.strictEqual(f.kaffarahDays,3); assert.strictEqual(f.kaffarah,900);
+f = R.calculateFasts([{days:2,reason:'intercourse'}],'shafii',5); assert.strictEqual(f.kaffarahDays,2);
 f = R.calculateFasts([{days:3,reason:'delayed'}],'hanafi',15); assert.strictEqual(f.fidya,0);
 f = R.calculateFasts([{days:3,reason:'delayed'}],'maliki',15); assert.strictEqual(f.fidya,45);
 // ledger

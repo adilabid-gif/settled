@@ -1,4 +1,4 @@
-// Adā — tiny server with no dependencies. Run: node server.js
+// Ada — tiny server with no dependencies. Run: node server.js
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -68,5 +68,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Adā running on http://localhost:${PORT} — LaunchGood API: ${configured() ? 'configured' : 'using sample campaigns'}`);
+  console.log(`Ada running on http://localhost:${PORT} — LaunchGood API: ${configured() ? 'configured' : 'using sample campaigns'}`);
 });

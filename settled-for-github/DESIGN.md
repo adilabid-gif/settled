@@ -1,6 +1,6 @@
-# Settled design system
+# Ada design system
 
-Settled is built for a LaunchGood buildathon, so it looks and sounds like LaunchGood's product: white pages, black type, one confident green, pill buttons, soft white cards. These values were read from launchgood.com's live styles on 10 Dec 2026. Settled never uses LaunchGood's logo; it has its own check-mark mark.
+Ada is built for a LaunchGood buildathon, so it looks and sounds like LaunchGood's product: white pages, black type, one confident green, pill buttons, soft white cards. These values were read from launchgood.com's live styles on 10 Dec 2026. Ada never uses LaunchGood's logo; it has its own check-mark mark.
 
 **Rule for every change:** use only the tokens below. No new colours, fonts, radii or shadows. If something seems to need one, it doesn't.
 
@@ -55,3 +55,32 @@ LaunchGood writes short, warm and direct: "Give now", "Donate", "Give with confi
 - Say "you". One idea per sentence. No jargon: "the amount you must own before Zakat is due", not just "nisab".
 - Never show build or developer language: no "sample data", "API", "configure", "AI", tool or model names, or notes to the builder. If something fails, say what the person can do: "Campaigns couldn't load. Try again."
 - Faith terms stay as people use them (Zakat, Zakat al-Fitr, Fidya, Kaffarah, Laylat al-Qadr) with a plain-words line the first time.
+
+## Look and feel (added 11 Dec)
+
+- **Background pattern**: a faint 8-point star tile (`--pattern`, green at 9% opacity) behind the page. Cards stay plain white so content reads cleanly.
+- **Scenes**: two inline SVG illustrations, no images to load.
+  - Day scene (welcome): soft green sky, green crescent, stars, a simple skyline of domes and minarets.
+  - Night scene (Tonight's list): `--night #0F2E21` to `--night-2 #1D4B35`, moon `--moon #F3E7C4`. White text on top.
+- Use the scenes only at the top of the welcome card and the Tonight card. Don't add them elsewhere.
+- Status card: green 1px border, pattern fading in from the right. Ada card (when all settled): 2px green border, green wash at the top.
+- No photos of people, no LaunchGood logo, no clip-art icons.
+
+## Name
+
+The app is called **Ada** (أداء, fulfilling what is due, on time; renamed from Settled on 11 Dec). Shown as **Ada · أداء**. The Arabic is set in Amiri, in `--green-dark`, a little smaller than the English.
+
+## Light Ramadan theme (added 11 Dec)
+
+- Warm accents next to the green: `--cream #FFFBF3`, `--gold #C9A24D`, `--gold-soft #F6EBD0`. Gold is for small details only (lanterns, moon, stars, verse frames). Buttons and progress stay green.
+- Page background `#FBFAF5` (a warm off-white) with the star pattern.
+- Hanging lanterns: three original SVG lanterns that sway slowly. They appear only on the home banner and the welcome art, and they stay still when the device asks for reduced motion.
+- Verses sit in an arch-shaped frame (rounded top, gold diamond at the peak, cream fill).
+- Original drawings only. Don't use stock or template assets.
+
+
+## v2 layout (11 Dec 2026)
+- Three steps only: Tell Ada → Your plan → Give. Detail screens (What I owe, Already given, Cart, When to give) open from Your plan and return with “← My plan / Done”.
+- Full-width bands instead of a narrow column of cards: night-sky hero (stars, crescent, lanterns) on Tell Ada; cream band for the plan summary; white band with a swipeable campaign carousel; soft green band for nights.
+- Motion: numbers count up, sections rise in on scroll, cards lift on hover, swap pops. All off with reduced motion.
+- Name: plain “Ada” (no macron, no Arabic beside the logo). No share picture.
