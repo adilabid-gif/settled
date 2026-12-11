@@ -810,6 +810,7 @@
   }
 
   // ---------- tonight ----------
+  const NIGHT_SCENE = `<svg class="scene" viewBox="0 0 600 180" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F2E21"/><stop offset="1" stop-color="#1D4B35"/></linearGradient><mask id="m1"><rect width="600" height="180" fill="#fff"/><circle cx="494" cy="50" r="26" fill="#000"/></mask></defs><rect width="600" height="180" fill="url(#g1)"/><circle cx="480" cy="58" r="30" fill="#F3E7C4" mask="url(#m1)"/><g fill="#F3E7C4"><path d='M70 33l2.0 5.0 5.0 2.0-5.0 2.0-2.0 5.0-2.0-5.0-5.0-2.0 5.0-2.0z' opacity='0.9'/><path d='M150 66l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.6'/><path d='M250 25l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z' opacity='0.8'/><path d='M330 58.5l1.0 2.5 2.5 1.0-2.5 1.0-1.0 2.5-1.0-2.5-2.5-1.0 2.5-1.0z' opacity='0.5'/><path d='M400 22l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.7'/><path d='M560 86l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z' opacity='0.6'/><path d='M205 92l0.8 2.2 2.2 0.8-2.2 0.8-0.8 2.2-0.8-2.2-2.2-0.8 2.2-0.8z' opacity='0.45'/></g><path d="M0 180V140h40v-20a20 20 0 0 1 40 0v20h30V96l6-12 6 12v44h40v-30a34 34 0 0 1 68 0v30h30v-16a16 16 0 0 1 32 0v16h40V90l6-12 6 12v50h44v-22a24 24 0 0 1 48 0v22h40v-14a14 14 0 0 1 28 0v14h40V100l6-12 6 12v40h36v40z" fill="#0A2017" opacity=".35"/><path d="M0 180v-22h60a26 26 0 0 1 52 0h70v-34l5-10 5 10v34h60a44 44 0 0 1 88 0h60v-28l5-10 5 10v28h70a24 24 0 0 1 48 0h72v22z" fill="#0A2017" opacity=".6"/></svg>`;
   function renderTonight() {
     const el = $('#tonight-body');
     if (!state.cart.length || state.schedule.mode === 'now') {
@@ -832,7 +833,7 @@
     }
     const missed = nights.filter((n) => n !== focus && nightDate(n) < today() && !map[n].every((g) => given.has(g.key)));
     const total = focus ? r2(map[focus].reduce((s, g) => s + g.amount, 0)) : 0;
-    el.innerHTML = `${statusCardHtml().replace('<a class="btn primary" href="#tonight">Give tonight</a>', '').replace('<a class="btn primary" href="#tonight">See my nights</a>', '').replace('<a class="btn primary" href="#tonight">Give now</a>', '')}<div class="card tonight-card">${head}
+    el.innerHTML = `${statusCardHtml().replace('<a class="btn primary" href="#tonight">Give tonight</a>', '').replace('<a class="btn primary" href="#tonight">See my nights</a>', '').replace('<a class="btn primary" href="#tonight">Give now</a>', '')}<div class="card tonight-card"><div class="night-sky">${NIGHT_SCENE}<div class="night-sky-text">${head}</div></div>
         ${focus ? `<p class="lede">${map[focus].length} gift${map[focus].length > 1 ? 's' : ''} · <b>${fmt(total)}</b>. Tap Give, give on LaunchGood, then come back and tap Done.</p>
         ${map[focus].map((g) => giftRow(g, given, true)).join('')}
         ${map[focus].every((g) => given.has(g.key)) ? '<p class="next-step"><span>Done</span> That’s tonight given. May Allah accept it from you.</p>' : ''}` : ''}
@@ -916,7 +917,12 @@
         <li>Tap Give, give on LaunchGood, come back and tap Done. About a minute.</li>
         <li>When every tick is green, share your Settled card.</li>
       </ol></div>`;
-    $('#done-body').innerHTML = (settled ? '' : statusCardHtml()) + card + next;
+    const verse = `<figure class="verse card">
+        <p class="ar" lang="ar" dir="rtl">ٱلَّذِينَ يُنفِقُونَ أَمْوَٰلَهُم بِٱلَّيْلِ وَٱلنَّهَارِ سِرًّا وَعَلَانِيَةً فَلَهُمْ أَجْرُهُمْ عِندَ رَبِّهِمْ وَلَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ</p>
+        <blockquote>“Those who spend their wealth by night and day, by stealth and openly, verily their reward is with their Lord, and no fear shall come upon them neither shall they grieve.”</blockquote>
+        <figcaption>Al-Baqarah 2:274</figcaption>
+      </figure>`;
+    $('#done-body').innerHTML = (settled ? '' : statusCardHtml()) + card + verse + next;
   }
 
   async function shareCard() {
