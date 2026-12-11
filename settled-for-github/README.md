@@ -16,14 +16,18 @@ Built for **BuildGood**, the Ramadan buildathon (Social Good track).
 
 ## What it does
 
-One guided flow, six steps. A progress bar shows where you are, and the bar at the bottom always shows the number that matters on that step.
+A welcome screen, then one guided flow in six steps. Small ⓘ tips explain the tricky words (nisab, hawl, Fidya, Kaffarah, Zakat-eligible) right where they come up.
 
-1. **Start**: three quick questions (savings? missed fasts? how many people?) and your school of thought. Steps that don't apply are hidden.
-2. **What I owe**: Zakat (cash, gold by karat and grams, silver, shares, retirement, crypto, debts; gold vs silver nisab side by side), Zakat al-Fitr per person with a countdown to Eid, and missed fasts. For each group of missed fasts you say *why*, and Settled says right there whether to make them up, pay Fidya or do Kaffarah, with the amount.
-3. **Already given**: log what you gave anywhere. Zakat to someone who can't receive Zakat is counted as sadaqah. A card shows what's left to give.
-4. **Giving cart**: tap **Suggest campaigns** (type what you care about or tap causes and places) and Settled fills the cart with live LaunchGood campaigns, saying what each gift counts as. You can change the type or amount, remove anything, or browse and add your own. Zakat and Fitr go only to Zakat-verified campaigns; Fidya and Kaffarah to food and water campaigns.
-5. **When to give**: spread over the last 10 nights (odd nights get double), or all at once. Each night has Give links, a "Mark as given" button and an undo. **Add reminders to my calendar** downloads one reminder per night.
-6. **Done**: a summary of owed, given and still to give, and "Your Ramadan dues are settled" with a share message (no amounts) once everything is given.
+1. **Start**: savings? missed fasts? how many people? Plus currency (USD, GBP, EUR, PKR) and school of thought. Steps that don't apply are hidden.
+2. **What I owe**: Zakat (cash, gold by karat and grams, silver, shares, retirement, crypto, debts; gold vs silver nisab side by side), Zakat al-Fitr per person with a countdown to Eid, and missed fasts with a verdict per reason (make up, Fidya or Kaffarah) and the amount.
+3. **Already given**: log what you gave anywhere. Zakat to someone who can't receive Zakat is counted as Sadaqah.
+4. **Giving cart**: **Suggest campaigns** fills the cart with live LaunchGood campaigns and says what each gift counts as; change the type or amount, remove, or browse and add your own. Zakat and Fitr only go to Zakat-verified campaigns; Fidya and Kaffarah to food and water campaigns.
+5. **When to give**: every night (21 to 29, optional double on odd nights), odd nights only, or all at once. Each night has just one or two gifts. **Add reminders to my calendar** adds one reminder per night that links back to that night's list.
+6. **Done**: a status card (left to give, next night, one button) and the **Settled card**: a tick per obligation. When every tick is green, share it as a picture with no amounts.
+
+**Tonight**: during the last 10 nights Settled opens straight to tonight's list: Give (opens LaunchGood), Copy amount, Done. Missed nights can be given now or spread over the nights left.
+
+**Hide amounts**: one tap in the top bar hides every figure, for using Settled around others.
 
 Private by default: everything stays in the browser (localStorage). No account.
 

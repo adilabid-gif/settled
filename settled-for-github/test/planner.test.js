@@ -67,3 +67,31 @@ const nights = P.nightSchedule(435.5);
 assert.strictEqual(nights.length, 9); assert.strictEqual(sum(nights.map((n) => n.amount)), 435.5);
 assert(nights.find((n) => n.night === 21).amount > nights.find((n) => n.night === 22).amount);
 console.log('all planner tests passed');
+
+// ---- assignNights: one or two gifts a night ----
+{
+  const items = [{ id: 'a', amount: 170 }, { id: 'b', amount: 232.58 }, { id: 'c', amount: 1200 }, { id: 'd', amount: 600 }, { id: 'e', amount: 300 }];
+  const total = 2502.58;
+  for (const mode of ['every', 'odd']) {
+    for (const oddBoost of [true, false]) {
+      const m = P.assignNights(items, { mode, oddBoost });
+      const nights = Object.keys(m).map(Number);
+      assert.deepStrictEqual(nights, mode === 'odd' ? [21, 23, 25, 27, 29] : [21, 22, 23, 24, 25, 26, 27, 28, 29]);
+      const sum = Math.round(nights.reduce((s, n) => s + m[n].reduce((t, g) => t + g.amount, 0), 0) * 100) / 100;
+      assert.strictEqual(sum, total, `${mode} ${oddBoost} adds up`);
+      // each item fully placed
+      for (const it of items) {
+        const got = Math.round(nights.reduce((s, n) => s + m[n].filter((g) => g.id === it.id).reduce((t, g) => t + g.amount, 0), 0) * 100) / 100;
+        assert.strictEqual(got, it.amount, `${it.id} placed`);
+      }
+      const maxPerNight = Math.max(...nights.map((n) => m[n].length));
+      assert.ok(maxPerNight <= 3, `few gifts per night (${maxPerNight})`);
+      nights.forEach((n) => m[n].forEach((g) => assert.ok(g.amount >= 5 || n === 29, `no tiny piece ${g.amount} on ${n}`)));
+    }
+  }
+  const one = P.assignNights([{ id: 'x', amount: 10 }], { mode: 'every', oddBoost: true });
+  assert.strictEqual(Object.values(one).flat().reduce((s, g) => s + g.amount, 0), 10);
+  const pk = P.buildPlan({ amount: 100000, type: 'sadaqah', prefs: {}, campaigns: [], currency: 'PKR', rate: 279.225 });
+  assert.strictEqual(pk.amount, 100000);
+  console.log('assignNights tests passed');
+}

@@ -155,21 +155,26 @@
     return p;
   }
 
-  function roundUnit(amount) { return amount >= 100 ? 5 : 1; }
+  function roundUnit(amount, rate) {
+    const r = num(rate) || 1;
+    if (r >= 50) return amount / r >= 20 ? 100 : 10; // currencies like PKR: round to 100 or 10
+    return amount / r >= 100 ? 5 : 1;
+  }
 
   /**
    * Build a plan for one obligation.
    * Returns { type, amount, currency, picks: [{ campaign, pct, amount, reasons, finishes }], note }
    */
-  function buildPlan({ amount, type, prefs, campaigns, currency }) {
+  function buildPlan({ amount, type, prefs, campaigns, currency, rate }) {
     const cur = currency || 'USD';
+    const usdRate = num(rate) || 1; // units of this currency per 1 USD
     const total = round2(num(amount));
     const eligible = eligibleCampaigns(type, campaigns);
-    const plan = { type, amount: total, currency: cur, picks: [], note: '' };
+    const plan = { type, amount: total, currency: cur, rate: usdRate, picks: [], note: '' };
     if (total <= 0) return plan;
     if (!eligible.length) { plan.note = 'No matching campaigns right now. Try again later or change your choices.'; return plan; }
 
-    const n = Math.min(pickCount(total), eligible.length);
+    const n = Math.min(pickCount(total / usdRate), eligible.length);
     const share = total / n;
     const ranked = eligible
       .map((c) => ({ c, s: scoreCampaign(c, prefs, share, cur) }))
@@ -212,7 +217,7 @@
     }
 
     // Round, remainder to the top non-finish pick (or the top pick).
-    const unit = roundUnit(total);
+    const unit = roundUnit(total, usdRate);
     amounts = amounts.map((a, i) => (finishes[i] ? a : Math.floor(a / unit) * unit));
     const top = finishes.indexOf(false) >= 0 ? finishes.indexOf(false) : 0;
     const diff = round2(total - amounts.reduce((s, a) => s + a, 0));
@@ -238,7 +243,7 @@
       if (i === index) p.pct = target;
       else p.pct = othersPct > 0 ? (p.pct / othersPct) * (100 - target) : (100 - target) / (picks.length - 1);
     });
-    const unit = roundUnit(plan.amount);
+    const unit = roundUnit(plan.amount, plan.rate);
     picks.forEach((p) => { p.amount = Math.floor((plan.amount * p.pct) / 100 / unit) * unit; p.finishes = false; });
     const diff = round2(plan.amount - picks.reduce((s, p) => s + p.amount, 0));
     // Remainder to the largest pick other than the one being dragged (so the slider stays where it was put).
@@ -260,6 +265,51 @@
     return rows;
   }
 
+  /** Which nights to give on. mode: 'every' (21-29) or 'odd' (21, 23, 25, 27, 29). */
+  function nightsFor(mode) { return mode === 'odd' ? NIGHTS.filter((n) => n % 2) : NIGHTS.slice(); }
+
+  /**
+   * Give each night only one or two gifts. Items are poured, in order, into the nights,
+   * so a campaign only splits where one night ends and the next begins.
+   * items: [{ id, amount }]. opts: { mode, oddBoost, minPiece }.
+   * Returns { night: [{ id, amount }] } for every night in the mode (some may be empty).
+   */
+  function assignNights(items, opts) {
+    const o = opts || {};
+    const nights = nightsFor(o.mode).filter((n) => !o.from || n >= o.from);
+    const minPiece = Math.round((num(o.minPiece) || 5) * 100);
+    const w = (n) => (o.mode !== 'odd' && o.oddBoost && n % 2 ? 2 : 1);
+    const list = (items || []).map((i) => ({ id: i.id, left: Math.round(num(i.amount) * 100) })).filter((i) => i.left > 0);
+    const total = list.reduce((s, i) => s + i.left, 0);
+    const map = {}; nights.forEach((n) => { map[n] = []; });
+    if (!total) return map;
+    const W = nights.reduce((s, n) => s + w(n), 0);
+    // Nightly targets in whole units where possible; the remainder goes to night 27 (or the last night).
+    const targets = nights.map((n) => Math.floor((total * w(n)) / W / 100) * 100);
+    const extraAt = nights.indexOf(27) >= 0 ? nights.indexOf(27) : nights.length - 1;
+    targets[extraAt] += total - targets.reduce((s, t) => s + t, 0);
+    let cumTarget = 0; let given = 0; let k = 0;
+    nights.forEach((n, ni) => {
+      cumTarget += targets[ni];
+      while (k < list.length && given < cumTarget) {
+        const item = list[k];
+        let take = Math.min(item.left, cumTarget - given);
+        const isLast = ni === nights.length - 1;
+        if (!isLast && take < minPiece && map[n].length && take < item.left) break; // too small: leave it for the next night
+        if (!isLast && item.left - take < minPiece) take = item.left; // don't leave a tiny bit behind
+        const prev = map[n].find((g) => g.id === item.id);
+        if (prev) prev.amount += take; else map[n].push({ id: item.id, amount: take });
+        item.left -= take; given += take;
+        if (!item.left) k++;
+      }
+    });
+    // Anything still left goes on the last night.
+    const last = nights[nights.length - 1];
+    list.forEach((item) => { if (item.left > 0) { const prev = map[last].find((g) => g.id === item.id); if (prev) prev.amount += item.left; else map[last].push({ id: item.id, amount: item.left }); item.left = 0; } });
+    nights.forEach((n) => { map[n] = map[n].map((g) => ({ id: g.id, amount: g.amount / 100 })); });
+    return map;
+  }
+
   function money(n, currency) {
     try {
       return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD', maximumFractionDigits: 0 }).format(n || 0);
@@ -270,6 +320,6 @@
 
   return {
     CAUSES, COUNTRY_NAMES, NIGHTS,
-    parseIntentKeywords, eligibleCampaigns, scoreCampaign, pickCount, buildPlan, rebalance, nightSchedule,
+    parseIntentKeywords, eligibleCampaigns, scoreCampaign, pickCount, buildPlan, rebalance, nightSchedule, nightsFor, assignNights,
   };
 });

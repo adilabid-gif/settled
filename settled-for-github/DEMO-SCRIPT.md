@@ -5,7 +5,7 @@ Tell one person's story from start to finish on the live app. Record at 1280×80
 
 **Before you record**
 - Open the live site 2 minutes early. The free server sleeps and takes about a minute to wake.
-- Click **Clear my data** (footer) for a fresh start.
+- Click **Clear my data** (footer, tap twice) for a fresh start. You'll see the welcome screen: tap **Let’s start**.
 - On Start, set school of thought to **Hanafi**. The defaults are now gold $120.11/g and silver $1.43/g (spot prices, 10 Dec 2026), Fitr $10 and Fidya $15 (Fiqh Council of North America, 2026). If you update the gold price on recording day, Aisha's Zakat changes too. See "Numbers" at the bottom.
 - If the cart shows **"Medical Care for Palestinian Refugees"**, tap its ✕. Its link has "test" in it.
 
@@ -43,13 +43,12 @@ Tell one person's story from start to finish on the live app. Record at 1280×80
 - Change one amount or type: "She decides." Optionally search a campaign in **Browse** and add it.
 - The cart covers all of it: **$442.58**. Tap **Continue**.
 
-## 3:20–3:50 · When to give, then done
-- "Spread over the last 10 nights. Odd nights get double, for Laylat al-Qadr." Point at night 21 and its **Give** buttons.
-- Tap **Add reminders to my calendar**: "A reminder each night."
-- Tap **Mark night 21 as given**, then show **Done**: owed, given, still to give. "When every night is marked, it says: your Ramadan dues are settled, and she can share that, with no amounts."
-
-## 3:50–4:00 · Close
-- "Her numbers stay on her device. No account. Settled: know what you owe, pay it, be done."
+## 3:20–3:50 · When to give, tonight, settled
+- Tap **Odd nights**: "She picks her nights. Each night is just one or two gifts."
+- Tap **Add reminders to my calendar**: "One reminder per night. It opens tonight's list."
+- Open **Done**: point at the status card ("what's left, the next night, one button") and the Settled card with a tick per obligation.
+- Optional: tap **Hide amounts** in the top bar: "Private, even if someone's looking at her phone."
+- "On each night she taps Give, gives on LaunchGood, comes back and taps Done. When every tick is green, she shares her Settled card, with no amounts."
 
 ---
 

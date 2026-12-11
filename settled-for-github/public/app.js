@@ -5,7 +5,33 @@
   const P = window.SettledPlanner;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
-  const fmt = (n) => R.fmt(n);
+  // Prices per currency. Rates are units per 1 USD, mid-market, 6 Dec 2026. Everyone can edit them.
+  const CURRENCIES = {
+    USD: { label: 'US dollar', sym: '$', rate: 1, goldPerGram: '120.11', silverPerGram: '1.43', fitrPerPerson: '10', fidyaPerDay: '15' },
+    GBP: { label: 'British pound', sym: '£', rate: 0.7685, goldPerGram: '92.31', silverPerGram: '1.10', fitrPerPerson: '5', fidyaPerDay: '5' },
+    EUR: { label: 'Euro', sym: '€', rate: 0.92, goldPerGram: '110.50', silverPerGram: '1.32', fitrPerPerson: '7', fidyaPerDay: '5' },
+    PKR: { label: 'Pakistani rupee', sym: 'Rs', rate: 279.225, goldPerGram: '33538', silverPerGram: '399', fitrPerPerson: '300', fidyaPerDay: '300' },
+  };
+  const PRICE_KEYS = ['goldPerGram', 'silverPerGram', 'fitrPerPerson', 'fidyaPerDay'];
+  const cur = () => (CURRENCIES[state && state.settings.currency] ? state.settings.currency : 'USD');
+  const C = () => CURRENCIES[cur()];
+  function fmtIn(n, code) {
+    const c = CURRENCIES[code] || CURRENCIES.USD;
+    const whole = code === 'PKR';
+    const v = Number(n) || 0;
+    const s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
+    return (v < 0 ? '−' : '') + (c.sym === 'Rs' ? 'Rs ' : c.sym) + s;
+  }
+  const fmt = (n) => (state && state.hideAmounts ? '••••' : fmtIn(n, cur()));
+  function applyHide() {
+    document.body.classList.toggle('hide-amounts', !!state.hideAmounts);
+    const b = $('#hide-btn'); if (b) { b.textContent = state.hideAmounts ? 'Show amounts' : 'Hide amounts'; b.setAttribute('aria-pressed', String(!!state.hideAmounts)); }
+  }
+  // About how much a gift is in a campaign's own currency.
+  function inCampaignCurrency(amount, code) {
+    if (!code || code === cur() || !CURRENCIES[code] || state.hideAmounts) return '';
+    return 'about ' + fmtIn(Math.round((amount / C().rate) * CURRENCIES[code].rate), code).replace(/\.00$/, '');
+  }
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v) => {
     const n = parseFloat(String(v == null ? '' : v).replace(/,/g, ''));
@@ -20,7 +46,7 @@
   const STEPS = ['start', 'owe', 'given', 'cart', 'schedule', 'done'];
   const SETTINGS = {
     school: 'unsure', goldPerGram: '120.11', silverPerGram: '1.43', fitrPerPerson: '10', fidyaPerDay: '15',
-    nisabBasis: 'silver', ramadanStart: '2027-02-08', eidDate: '2027-03-10',
+    nisabBasis: 'silver', ramadanStart: '2027-02-08', eidDate: '2027-03-10', currency: 'USD',
   };
   const DEFAULTS = {
     settings: Object.assign({}, SETTINGS),
@@ -37,7 +63,9 @@
     payments: [],
     cart: [],
     prefs: { text: '', causes: [], countries: [] },
-    schedule: { mode: 'nights' },
+    schedule: { mode: 'every', oddBoost: true },
+    welcomed: false,
+    hideAmounts: false,
   };
 
   // ---------- state ----------
@@ -50,9 +78,11 @@
     } catch (e) { /* storage unavailable: run in memory */ }
     // New default prices and amounts reach people who haven't changed them themselves.
     if (s.settingsVersion !== SETTINGS_VERSION) {
-      Object.keys(SETTINGS).forEach((k) => { if (!s.touched[k]) s.settings[k] = SETTINGS[k]; });
+      const cd = CURRENCIES[s.settings.currency] || CURRENCIES.USD;
+      Object.keys(SETTINGS).forEach((k) => { if (!s.touched[k]) s.settings[k] = PRICE_KEYS.includes(k) ? cd[k] : SETTINGS[k]; });
       s.settingsVersion = SETTINGS_VERSION;
     }
+    if (s.schedule.mode === 'nights') s.schedule.mode = 'every';
     return s;
   }
   function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
@@ -123,7 +153,7 @@
   const sum = (o) => r2(TYPES.reduce((s, t) => s + (o[t] || 0), 0));
 
   // ---------- routing ----------
-  function current() { const v = (location.hash || '#start').slice(1); return STEPS.includes(v) ? v : 'start'; }
+  function current() { const v = (location.hash || '#start').slice(1); return STEPS.includes(v) || v === 'tonight' ? v : 'start'; }
   function route() {
     const view = current();
     const idx = STEPS.indexOf(view);
@@ -140,6 +170,8 @@
     if (view === 'cart') renderCart(true);
     if (view === 'schedule') renderSchedule();
     if (view === 'done') renderDone();
+    if (view === 'tonight') renderTonight();
+    document.body.classList.toggle('no-bar', view === 'tonight' || (view === 'start' && !state.welcomed));
     renderBar();
     window.scrollTo(0, 0);
   }
@@ -148,6 +180,7 @@
   function renderBar() {
     const view = current();
     const idx = STEPS.indexOf(view);
+    if (idx < 0) return;
     $('#bar-back').style.visibility = idx === 0 ? 'hidden' : 'visible';
     const next = $('#bar-next');
     next.hidden = view === 'done';
@@ -170,6 +203,11 @@
       setPath(el.dataset.path, el.type === 'checkbox' ? el.checked : el.value);
       save();
       if (el.dataset.path.startsWith('settings.school')) renderStart();
+      if (el.dataset.path === 'settings.currency') {
+        PRICE_KEYS.forEach((k) => { state.settings[k] = C()[k]; delete state.touched[k]; });
+        save(); hydrate();
+        toast(`Now in ${C().label}s. Today’s prices were updated. Amounts you typed stay as they are.`, 4000);
+      }
       if (current() === 'owe') renderOwe(false);
       renderBar();
       return;
@@ -217,7 +255,7 @@
     else if (a === 'nisab') { state.settings.nisabBasis = btn.dataset.basis; state.touched.nisabBasis = true; save(); renderOwe(false); renderBar(); }
     else if (a === 'add-fast') {
       const days = Math.floor(num($('#fast-days').value));
-      if (!days) { toast('Enter how many days'); return; }
+      if (!days) { toast('Enter how many days you missed, then tap Add.'); return; }
       state.fasts.groups.push({ days: String(days), reason: $('#fast-reason').value });
       $('#fast-days').value = '1';
       save(); renderOwe(false); renderBar();
@@ -243,11 +281,15 @@
     else if (a === 'remove-item') { state.cart = state.cart.filter((x) => x.id !== btn.dataset.id); save(); renderCartList(); renderCover(); renderResults(); renderBar(); }
     else if (a === 'browse-more') browse(false);
     else if (a === 'browse-retry') browse(true);
-    else if (a === 'mode') { state.schedule.mode = btn.dataset.value; save(); renderSchedule(); }
-    else if (a === 'night-given') markNight(Number(btn.dataset.night));
-    else if (a === 'night-undo') undoNight(Number(btn.dataset.night));
-    else if (a === 'item-given') markItem(btn.dataset.id);
-    else if (a === 'item-undo') undoItem(btn.dataset.id);
+    else if (a === 'mode') { state.schedule.mode = btn.dataset.value; state.schedule.respreadFrom = null; save(); renderSchedule(); }
+    else if (a === 'gift-done') giftDone(btn.dataset.key);
+    else if (a === 'gift-undo') giftUndo(btn.dataset.key);
+    else if (a === 'copy') copyAmount(Number(btn.dataset.amount));
+    else if (a === 'odd-boost') { state.schedule.oddBoost = btn.checked; save(); renderSchedule(); }
+    else if (a === 'respread') respread();
+    else if (a === 'hide') { state.hideAmounts = !state.hideAmounts; save(); applyHide(); route(); }
+    else if (a === 'share-card') shareCard();
+    else if (a === 'welcome') { state.welcomed = true; save(); route(); }
     else if (a === 'calendar') downloadCalendar();
     else if (a === 'share') share();
     else if (a === 'reset') {
@@ -268,11 +310,16 @@
       else if (v !== undefined && document.activeElement !== el) el.value = v;
     });
     $('#pref-text').value = state.prefs.text || '';
+    syncSym();
   }
+  function syncSym() { $$('.sym').forEach((el) => { el.textContent = C().sym; }); }
 
   // ---------- 1. start ----------
   function renderPeople() { $$('.people-out').forEach((o) => { o.textContent = Number(state.fitr.people) || 0; }); }
   function renderStart() {
+    $('#welcome').hidden = !!state.welcomed;
+    $('#start-status').innerHTML = state.welcomed && state.cart.length ? statusCardHtml() : '';
+    $('#start-body').hidden = !state.welcomed;
     $$('[data-action="applies"]').forEach((b) => {
       const on = state.applies[b.dataset.key] === b.dataset.value;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
@@ -389,7 +436,7 @@
     e.preventDefault();
     const f = e.target;
     const amount = num(f.amount.value);
-    if (!amount) { toast('Enter an amount'); return; }
+    if (!amount) { toast('Enter the amount you gave, then tap Add.'); return; }
     let type = f.type.value;
     let moved = false;
     if ((type === 'zakat' || type === 'fitr') && f.where.value !== 'LaunchGood' && !f.eligible.checked) { type = 'sadaqah'; moved = true; }
@@ -450,8 +497,9 @@
     for (const t of ['zakat', 'fitr', 'kaffarah', 'fidya']) {
       if (allowed.includes(t) && uncovered(t) > 0) return { type: t, amount: uncovered(t) };
     }
-    return { type: 'sadaqah', amount: 25 };
+    return { type: 'sadaqah', amount: roundNice(25 * C().rate) };
   }
+  function roundNice(v) { const u = v >= 1000 ? 100 : v >= 100 ? 5 : 1; return Math.round(v / u) * u; }
   function addToCart(c, type, amount, why) {
     const existing = state.cart.find((x) => x.campaign.id === String(c.id) && x.type === type);
     if (existing) existing.amount = r2(num(existing.amount) + amount);
@@ -483,7 +531,7 @@
       return `<div class="cart-item">
         <div><div class="t">${esc(i.campaign.title)}</div><div class="o">${esc(i.campaign.org)}</div>${i.why ? `<div class="why">${esc(i.why)}</div>` : ''}</div>
         <select data-cart-type="${esc(i.id)}" aria-label="Counts as">${allowed.map((t) => `<option value="${t}" ${t === i.type ? 'selected' : ''}>${LABEL[t]}</option>`).join('')}</select>
-        <div class="money"><span>$</span><input inputmode="decimal" data-cart-amount="${esc(i.id)}" value="${esc(i.amount)}" aria-label="Amount" /></div>
+        <div class="money"><span class="sym">${esc(C().sym)}</span><input inputmode="decimal" data-cart-amount="${esc(i.id)}" value="${esc(i.amount)}" aria-label="Amount" /></div>
         <button class="icon-btn" data-action="remove-item" data-id="${esc(i.id)}" aria-label="Remove from cart">✕</button>
       </div>`;
     }).join('') : '<p class="empty">Your cart is empty. Tap “Suggest campaigns”, or add some from the list below.</p>';
@@ -560,7 +608,7 @@
     if (!el) return;
     let html = browseState.items.map(campaignCard).join('');
     if (browseState.loading) html += '<p class="loading">Loading campaigns…</p>';
-    else if (browseState.error) html += '<p class="error">Campaigns couldn’t load. <button class="link" data-action="browse-retry">Try again</button></p>';
+    else if (browseState.error) html += '<p class="error">Campaigns couldn’t load. If Settled was asleep, it can take a minute to wake up. <button class="link" data-action="browse-retry">Try again</button></p>';
     else if (!browseState.items.length) html += '<p class="error">No campaigns match. ' + ($('#browse-zakat').checked ? 'Try a different search, or untick “Zakat-eligible only” to see campaigns for Sadaqah.' : 'Try a different search.') + '</p>';
     el.innerHTML = html;
     $('#browse-more').hidden = browseState.loading || browseState.error || !browseState.hasMore;
@@ -574,7 +622,7 @@
       renderPrefs();
     }
     const todo = TYPES.filter((t) => uncovered(t) > 0);
-    if (!todo.length) { toast(owed() && sum(owed()) > 0 ? 'Your cart already covers everything you owe' : 'Work out what you owe first'); return; }
+    if (!todo.length) { toast(sum(owed()) > 0 ? 'Your cart already covers everything you owe. Tap Continue to choose your nights.' : 'Nothing to give yet. Go back to What I owe and fill in what applies.', 4500); return; }
     const btn = $('[data-action="suggest"]');
     btn.disabled = true; btn.textContent = 'Finding campaigns…';
     let added = 0;
@@ -587,102 +635,169 @@
         const inCart = new Set(state.cart.filter((x) => x.type === t).map((x) => x.campaign.id));
         const pool = data.campaigns.filter((c) => !inCart.has(String(c.id)));
         pool.forEach((c) => { seen[c.id] = c; });
-        const plan = P.buildPlan({ amount: uncovered(t), type: t, prefs: state.prefs, campaigns: pool, currency: 'USD' });
+        const plan = P.buildPlan({ amount: uncovered(t), type: t, prefs: state.prefs, campaigns: pool, currency: cur(), rate: C().rate });
         plan.picks.forEach((p) => { addToCart(p.campaign, t, p.amount, p.reasons.join(' · ')); added++; });
       } catch (e) { failed = true; }
     }
     btn.disabled = false; btn.textContent = 'Suggest campaigns';
     save(); renderCartList(); renderCover(); renderResults(); renderBar();
     if (added) toast(`Added ${added} campaign${added > 1 ? 's' : ''} to your cart`);
-    else toast(failed ? 'Campaigns couldn’t load. Please try again.' : 'No matching campaigns right now. Try fewer filters.', 3500);
+    else toast(failed ? 'Campaigns couldn’t load. Check your connection, wait a moment, then tap Suggest campaigns again.' : 'No campaigns match those choices. Untick a cause or place, then tap Suggest campaigns again.', 5000);
   }
 
   // ---------- 5. when to give ----------
-  const NIGHTS = P.NIGHTS;
+  const DAY = 86400000;
   function nightDate(n) {
     const start = localDate(state.settings.ramadanStart);
     if (!start) return null;
     const d = new Date(start); d.setDate(d.getDate() + n - 2); // night n begins the evening before fast n
     return d;
   }
+  const dayLabel = (d) => (d ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+  // The giving night we are in now: after midnight still counts as the night before.
+  function nightNow() {
+    const t = new Date(); if (t.getHours() < 5) t.setDate(t.getDate() - 1);
+    const d = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    for (const n of P.NIGHTS) { const nd = nightDate(n); if (nd && nd.getTime() === d.getTime()) return n; }
+    return null;
+  }
+  function giveNights() { return state.schedule.mode === 'now' ? [] : P.nightsFor(state.schedule.mode); }
   function plannedGifts() {
-    // { night -> [{ itemId, campaign, type, amount }] }
-    const map = {}; NIGHTS.forEach((n) => { map[n] = []; });
-    state.cart.forEach((i) => {
-      const amt = num(i.amount);
-      if (!amt) return;
-      if (i.type === 'fitr') { map[21].push({ itemId: i.id, campaign: i.campaign, type: i.type, amount: amt }); return; }
-      P.nightSchedule(amt).forEach((row) => { if (row.amount > 0) map[row.night].push({ itemId: i.id, campaign: i.campaign, type: i.type, amount: row.amount }); });
-    });
+    // { night -> [{ key, itemId, campaign, type, amount }] }
+    const nights = giveNights();
+    const map = {}; nights.forEach((n) => { map[n] = []; });
+    if (!nights.length) return map;
+    const items = state.cart.filter((i) => num(i.amount) > 0);
+    const byId = {}; items.forEach((i) => { byId[i.id] = i; });
+    const gift = (n, id, amount) => ({ key: `gift-${n}-${id}`, itemId: id, campaign: byId[id].campaign, type: byId[id].type, amount: r2(amount) });
+    // Zakat al-Fitr goes whole on the first night, well before Eid.
+    items.filter((i) => i.type === 'fitr').forEach((i) => map[nights[0]].push(gift(nights[0], i.id, num(i.amount))));
+    const spread = P.assignNights(items.filter((i) => i.type !== 'fitr').map((i) => ({ id: i.id, amount: num(i.amount) })),
+      { mode: state.schedule.mode, oddBoost: state.schedule.oddBoost, minPiece: 5 * C().rate });
+    nights.forEach((n) => (spread[n] || []).forEach((g) => map[n].push(gift(n, g.id, g.amount))));
+    // Missed nights moved forward: undone gifts before `from` are spread over the nights left.
+    const from = state.schedule.respreadFrom;
+    if (from && nights.some((n) => n >= from)) {
+      const done = givenKeys();
+      const carry = {};
+      nights.filter((n) => n < from).forEach((n) => {
+        map[n] = map[n].filter((g) => { if (done.has(g.key)) return true; carry[g.itemId] = r2((carry[g.itemId] || 0) + g.amount); return false; });
+      });
+      const moved = P.assignNights(Object.keys(carry).map((id) => ({ id, amount: carry[id] })),
+        { mode: state.schedule.mode, oddBoost: state.schedule.oddBoost, minPiece: 5 * C().rate, from });
+      Object.keys(moved).forEach((n) => moved[n].forEach((g) => {
+        const k = `gift-r${from}-${n}-${g.id}`;
+        map[n].push({ key: k, itemId: g.id, campaign: byId[g.id].campaign, type: byId[g.id].type, amount: r2(g.amount), moved: true });
+      }));
+    }
     return map;
   }
+  function respread() {
+    const tn = nightNow();
+    const nights = giveNights();
+    const from = nights.find((n) => n >= (tn || 0) && nightDate(n) >= today()) || nights[nights.length - 1];
+    state.schedule.respreadFrom = from; save(); rerenderGiving();
+    toast(`Done. What you missed is now spread over night ${from} onwards.`, 3500);
+  }
+  function givenKeys() { return new Set(state.payments.filter((p) => p.scheduled).map((p) => p.scheduled)); }
+  function planStats() {
+    const map = plannedGifts();
+    const given = givenKeys();
+    const nights = giveNights().filter((n) => map[n].length);
+    const doneNights = nights.filter((n) => map[n].every((g) => given.has(g.key)));
+    return { map, given, nights, doneNights };
+  }
+  function giftRow(g, given, big) {
+    const done = given.has(g.key);
+    const other = inCampaignCurrency(g.amount, g.campaign.currency);
+    return `<div class="gift ${done ? 'is-done' : ''} ${big ? 'big' : ''}">
+      <div class="gift-main"><div class="t">${esc(g.campaign.title)}</div>
+        <div class="k">${LABEL[g.type]}${other ? ` · ${esc(other)} on the campaign page` : ''}</div></div>
+      <span class="a">${fmt(g.amount)}</span>
+      <div class="gift-actions">${done
+        ? `<span class="done-tag">Given ✓</span> <button class="link" data-action="gift-undo" data-key="${esc(g.key)}">Undo</button>`
+        : `<a class="btn small primary" href="${esc(safeLink(g.campaign.url))}" target="_blank" rel="noopener">Give</a>
+           <button class="btn small" data-action="copy" data-amount="${g.amount}">Copy amount</button>
+           <button class="btn small" data-action="gift-done" data-key="${esc(g.key)}">Done</button>`}</div>
+    </div>`;
+  }
   function renderSchedule() {
-    const nights = state.schedule.mode !== 'now';
-    $('#schedule-head').innerHTML = `<h2>How would you like to give?</h2>
-      <div class="mode">
-        <button class="${nights ? 'on' : ''}" data-action="mode" data-value="nights" aria-pressed="${nights}"><b>Last 10 nights</b>Spread over nights 21 to 29</button>
-        <button class="${nights ? '' : 'on'}" data-action="mode" data-value="now" aria-pressed="${!nights}"><b>All at once</b>Give everything in one go</button>
+    const mode = state.schedule.mode;
+    const opt = (v, t, d) => `<button class="${mode === v ? 'on' : ''}" data-action="mode" data-value="${v}" aria-pressed="${mode === v}"><b>${t}</b>${d}</button>`;
+    const first = giveNights()[0];
+    const fd = first ? nightDate(first) : null;
+    const days = fd ? Math.round((fd - today()) / DAY) : null;
+    $('#schedule-head').innerHTML = `<h2>When do you want to give?</h2>
+      <div class="mode three">
+        ${opt('every', 'Every night', 'Nights 21 to 29')}
+        ${opt('odd', 'Odd nights', '21, 23, 25, 27 and 29')}
+        ${opt('now', 'All at once', 'Give everything now')}
       </div>
-      ${nights && state.cart.length ? '<div class="night-foot"><span class="muted small">Get a reminder on your phone each night.</span><button class="btn small" data-action="calendar">Add reminders to my calendar</button></div>' : ''}`;
+      ${mode === 'every' ? `<label class="check slim"><input type="checkbox" data-action="odd-boost" ${state.schedule.oddBoost ? 'checked' : ''}/> <span>Give double on odd nights</span></label>` : ''}
+      <details class="tip"><summary>Why the last 10 nights?</summary><p>Laylat al-Qadr, the Night of Power, is better than a thousand months. The Prophet ﷺ told us to seek it in the odd nights of the last ten. Giving a little every night means you don't miss it.</p></details>
+      ${mode !== 'now' && state.cart.length ? `<div class="night-foot"><span class="muted small">${days > 0 ? `Your first giving night is in <b>${days} day${days === 1 ? '' : 's'}</b>.` : 'Each night, open Settled and tap Give.'} We'll remind you.</span><button class="btn small" data-action="calendar">Add reminders to my calendar</button></div>` : ''}`;
     if (!state.cart.length) {
-      $('#schedule-list').innerHTML = '<div class="card"><p class="muted">Your giving cart is empty.</p><a class="btn primary" href="#cart">Go to my cart</a></div>';
+      $('#schedule-list').innerHTML = '<div class="card empty-card"><p>Your giving cart is empty, so there’s nothing to plan yet.</p><a class="btn primary" href="#cart">Go to my cart</a></div>';
       return;
     }
-    const given = new Set(state.payments.filter((p) => p.scheduled).map((p) => p.scheduled));
-    if (nights) {
-      const map = plannedGifts();
-      $('#schedule-list').innerHTML = NIGHTS.filter((n) => map[n].length).map((n) => {
-        const d = nightDate(n);
-        const total = r2(map[n].reduce((s, g) => s + g.amount, 0));
-        const done = given.has('night-' + n);
-        return `<div class="card night ${done ? 'given' : ''}">
-          <div class="night-head"><h2>Night ${n}</h2>${n % 2 ? '<span class="star">Odd night ★</span>' : ''}<span class="when">${d ? esc(d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + ' evening (expected)' : ''}</span></div>
-          ${map[n].map((g) => `<div class="gift"><div><div class="t">${esc(g.campaign.title)}</div><div class="k">${LABEL[g.type]}</div></div><span class="a">${fmt(g.amount)}</span>
-            <a class="btn small primary" href="${esc(safeLink(g.campaign.url))}" target="_blank" rel="noopener">Give</a></div>`).join('')}
-          <div class="night-foot"><b>${fmt(total)}</b>${done
-            ? `<span><span class="done-tag">Given ✓</span> <button class="link" data-action="night-undo" data-night="${n}">Undo</button></span>`
-            : `<button class="btn small" data-action="night-given" data-night="${n}">Mark night ${n} as given</button>`}</div>
-        </div>`;
-      }).join('');
+    const given = givenKeys();
+    if (mode !== 'now') {
+      const { map } = planStats();
+      const tn = nightNow();
+      $('#schedule-list').innerHTML = `<p class="muted small how">Each night: tap <b>Give</b>, give on LaunchGood, then come back and tap <b>Done</b>. One or two gifts a night.</p>` +
+        giveNights().filter((n) => map[n].length).map((n) => {
+          const total = r2(map[n].reduce((s, g) => s + g.amount, 0));
+          const done = map[n].every((g) => given.has(g.key));
+          return `<div class="card night ${done ? 'given' : ''} ${tn === n ? 'tonight' : ''}">
+            <div class="night-head"><h2>Night ${n}</h2>${tn === n ? '<span class="star">Tonight</span>' : n % 2 ? '<span class="star">Odd night ★</span>' : ''}<span class="when">${esc(dayLabel(nightDate(n)))} evening (expected)</span></div>
+            ${map[n].map((g) => giftRow(g, given)).join('')}
+            <div class="night-foot"><b>${fmt(total)}</b>${done ? '<span class="done-tag">Night done ✓</span>' : `<span class="muted small">${map[n].length} gift${map[n].length > 1 ? 's' : ''}</span>`}</div>
+          </div>`;
+        }).join('');
     } else {
-      $('#schedule-list').innerHTML = `<div class="card">${state.cart.filter((i) => num(i.amount)).map((i) => {
-        const done = given.has('item-' + i.id);
-        return `<div class="gift"><div><div class="t">${esc(i.campaign.title)}</div><div class="k">${LABEL[i.type]}</div></div><span class="a">${fmt(num(i.amount))}</span>
-          ${done ? `<span><span class="done-tag">Given ✓</span> <button class="link" data-action="item-undo" data-id="${esc(i.id)}">Undo</button></span>`
-                 : `<span><a class="btn small primary" href="${esc(safeLink(i.campaign.url))}" target="_blank" rel="noopener">Give</a> <button class="btn small" data-action="item-given" data-id="${esc(i.id)}">Mark as given</button></span>`}</div>`;
-      }).join('')}</div>`;
+      const rows = state.cart.filter((i) => num(i.amount)).map((i) => giftRow({ key: 'item-' + i.id, itemId: i.id, campaign: i.campaign, type: i.type, amount: num(i.amount) }, given));
+      $('#schedule-list').innerHTML = `<p class="muted small how">Tap <b>Give</b>, give on LaunchGood, then come back and tap <b>Done</b>.</p><div class="card">${rows.join('')}</div>`;
     }
   }
-  function markNight(n) {
-    const map = plannedGifts();
-    (map[n] || []).forEach((g) => state.payments.push({ id: uid(), type: g.type, amount: g.amount, where: 'LaunchGood', scheduled: 'night-' + n, date: new Date().toISOString().slice(0, 10) }));
-    save(); renderSchedule(); renderBar(); toast(`Night ${n} marked as given. May Allah accept it.`);
+  function findGift(key) {
+    if (key.startsWith('item-')) { const i = state.cart.find((x) => 'item-' + x.id === key); return i && { key, type: i.type, amount: num(i.amount) }; }
+    const { map } = planStats();
+    for (const n of Object.keys(map)) { const g = map[n].find((x) => x.key === key); if (g) return g; }
+    return null;
   }
-  function undoNight(n) { state.payments = state.payments.filter((p) => p.scheduled !== 'night-' + n); save(); renderSchedule(); renderBar(); }
-  function markItem(id) {
-    const i = state.cart.find((x) => x.id === id);
-    if (!i) return;
-    state.payments.push({ id: uid(), type: i.type, amount: num(i.amount), where: 'LaunchGood', scheduled: 'item-' + id, date: new Date().toISOString().slice(0, 10) });
-    save(); renderSchedule(); renderBar(); toast('Marked as given. May Allah accept it.');
+  function giftDone(key) {
+    const g = findGift(key);
+    if (!g || givenKeys().has(key)) return;
+    state.payments.push({ id: uid(), type: g.type, amount: g.amount, where: 'LaunchGood', scheduled: key, date: new Date().toISOString().slice(0, 10) });
+    save(); rerenderGiving(); renderBar(); toast('Given. May Allah accept it from you.');
   }
-  function undoItem(id) { state.payments = state.payments.filter((p) => p.scheduled !== 'item-' + id); save(); renderSchedule(); renderBar(); }
+  function giftUndo(key) { state.payments = state.payments.filter((p) => p.scheduled !== key); save(); rerenderGiving(); renderBar(); }
+  function rerenderGiving() { if (current() === 'schedule') renderSchedule(); if (current() === 'tonight') renderTonight(); if (current() === 'done') renderDone(); }
+  async function copyAmount(v) {
+    const text = cur() === 'PKR' ? String(Math.round(v)) : Number(v).toFixed(2);
+    try { await navigator.clipboard.writeText(text); toast(`Copied ${fmt(v)}. Paste it on LaunchGood.`); }
+    catch (e) { toast(`Amount: ${fmt(v)}`); }
+  }
 
+  function appUrl(hash) { return location.origin + location.pathname + (hash || ''); }
   function downloadCalendar() {
+    if (!nightDate(21)) { toast('Add the first day of Ramadan under “Today’s prices and amounts” in What I owe, then try again.', 5000); return; }
     const map = plannedGifts();
     const pad = (x) => String(x).padStart(2, '0');
     const stamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-    const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
     const now = new Date();
     const utc = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
+    const link = appUrl('#tonight');
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Settled//Ramadan giving//EN', 'CALSCALE:GREGORIAN'];
-    NIGHTS.filter((n) => map[n].length).forEach((n) => {
+    Object.keys(map).map(Number).filter((n) => map[n].length).forEach((n) => {
       const d = nightDate(n); if (!d) return;
       d.setHours(20, 0, 0, 0);
       const end = new Date(d); end.setHours(21);
       const total = r2(map[n].reduce((s, g) => s + g.amount, 0));
-      const desc = map[n].map((g) => `${fmt(g.amount)} · ${g.campaign.title} (${LABEL[g.type]}) ${safeLink(g.campaign.url)}`).join('\n');
+      const desc = [`Open tonight's list: ${link}`, ''].concat(map[n].map((g) => `${fmt(g.amount)} · ${g.campaign.title} (${LABEL[g.type]})`)).join('\n');
       lines.push('BEGIN:VEVENT', `UID:settled-night-${n}-${utc}@settled`, `DTSTAMP:${utc}`, `DTSTART:${stamp(d)}`, `DTEND:${stamp(end)}`,
-        `SUMMARY:${icsEsc(`Night ${n} giving: ${fmt(total)}`)}`, `DESCRIPTION:${icsEsc(desc)}`,
+        `SUMMARY:${icsEsc(`Night ${n}: give ${fmt(total)} with Settled`)}`, `DESCRIPTION:${icsEsc(desc)}`, `URL:${link}`,
         'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(`Night ${n} giving`)}`, 'END:VALARM', 'END:VEVENT');
     });
     lines.push('END:VCALENDAR');
@@ -694,30 +809,156 @@
     toast('Open the file to add the reminders to your calendar', 3500);
   }
 
-  // ---------- 6. done ----------
-  function renderDone() {
-    const o = owed();
-    const p = paid(true);
-    const totalOwed = sum(o);
-    const left = sum(leftBy(true));
-    const given = r2(totalOwed - left);
-    const mark = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#4AA567"/><path d="M10 16.5l4 4 8-9" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    let html;
-    if (!totalOwed) {
-      html = `<div class="card done-hero"><h1>Nothing owed yet</h1><p class="lede">Start by working out what you owe.</p><div class="done-actions"><a class="btn primary" href="#start">Start</a></div></div>`;
-    } else if (left === 0) {
-      html = `<div class="card done-hero">${mark}<h1>Your Ramadan dues are settled</h1><p class="lede">May Allah accept it from you.${p.sadaqah ? ` Plus ${fmt(p.sadaqah)} of extra charity.` : ''}</p>
-        <div class="done-actions"><button class="btn primary big" data-action="share">Share that I’m settled</button></div>
-        <p class="muted small" style="margin-top:12px">Your share message has no amounts in it.</p></div>`;
-    } else {
-      const inCart = sum(cartBy());
-      html = `<div class="card done-hero">${mark}<h1>Your giving plan is ready</h1>
-        <p class="lede">${state.cart.length ? 'Give on each night in your schedule and tap “Mark as given”. You’ll see “Settled” when everything is given.' : 'Add campaigns to your cart to finish your plan.'}</p>
-        <div class="sum-grid"><div><b>${fmt(totalOwed)}</b>Owed</div><div><b>${fmt(given)}</b>Given so far</div><div><b>${fmt(left)}</b>Still to give</div></div>
-        ${inCart < sum(leftBy(false)) - 0.005 ? `<p class="note-line">Your cart covers ${fmt(inCart)} of ${fmt(sum(leftBy(false)))}. <a href="#cart">Add more</a></p>` : ''}
-        <div class="done-actions"><a class="btn primary" href="#schedule">See my schedule</a>${state.cart.length ? '<button class="btn" data-action="calendar">Add reminders to my calendar</button>' : ''}</div></div>`;
+  // ---------- tonight ----------
+  function renderTonight() {
+    const el = $('#tonight-body');
+    if (!state.cart.length || state.schedule.mode === 'now') {
+      el.innerHTML = `<div class="card empty-card"><h1>Tonight’s giving</h1><p>${state.cart.length ? 'You chose to give all at once.' : 'You don’t have a giving plan yet.'}</p><a class="btn primary" href="${state.cart.length ? '#schedule' : '#start'}">${state.cart.length ? 'See my list' : 'Make my plan'}</a></div>`;
+      return;
     }
-    $('#done-body').innerHTML = html;
+    const { map, given, nights, doneNights } = planStats();
+    const tn = nightNow();
+    const first = nights[0];
+    const fd = first ? nightDate(first) : null;
+    const days = fd ? Math.round((fd - today()) / DAY) : 0;
+    let focus = tn && map[tn] && map[tn].length ? tn : null;
+    let head;
+    if (focus) head = `<span class="eyebrow">Tonight · ${esc(dayLabel(nightDate(focus)))}</span><h1>Night ${focus}</h1>`;
+    else if (days > 0) { focus = first; head = `<span class="eyebrow">Your first giving night is in ${days} day${days === 1 ? '' : 's'}</span><h1>Night ${first}: a preview</h1>`; }
+    else {
+      const next = nights.find((n) => nightDate(n) > today() && !map[n].every((g) => given.has(g.key)));
+      focus = next || null;
+      head = next ? `<span class="eyebrow">Nothing planned tonight · Next: ${esc(dayLabel(nightDate(next)))}</span><h1>Night ${next}</h1>` : '<h1>Your nights are over</h1>';
+    }
+    const missed = nights.filter((n) => n !== focus && nightDate(n) < today() && !map[n].every((g) => given.has(g.key)));
+    const total = focus ? r2(map[focus].reduce((s, g) => s + g.amount, 0)) : 0;
+    el.innerHTML = `${statusCardHtml().replace('<a class="btn primary" href="#tonight">Give tonight</a>', '').replace('<a class="btn primary" href="#tonight">See my nights</a>', '').replace('<a class="btn primary" href="#tonight">Give now</a>', '')}<div class="card tonight-card">${head}
+        ${focus ? `<p class="lede">${map[focus].length} gift${map[focus].length > 1 ? 's' : ''} · <b>${fmt(total)}</b>. Tap Give, give on LaunchGood, then come back and tap Done.</p>
+        ${map[focus].map((g) => giftRow(g, given, true)).join('')}
+        ${map[focus].every((g) => given.has(g.key)) ? '<p class="next-step"><span>Done</span> That’s tonight given. May Allah accept it from you.</p>' : ''}` : ''}
+        <div class="nights-progress"><div class="bar-track"><i style="width:${nights.length ? Math.round((doneNights.length / nights.length) * 100) : 0}%"></i></div>
+        <span class="muted small">${doneNights.length} of ${nights.length} nights done</span></div>
+      </div>
+      ${missed.length ? `<div class="card"><h2>Missed a night?</h2><p class="muted small">It’s not too late. Give them now, or spread them over the nights you have left.</p><div class="done-actions left"><button class="btn small primary" data-action="respread">Spread over the nights left</button></div>${missed.map((n) => map[n].filter((g) => !given.has(g.key)).map((g) => giftRow(g, given)).join('')).join('')}</div>` : ''}
+      <div class="center"><a class="btn" href="#schedule">See all nights</a> <a class="btn ghost" href="#done">My progress</a></div>
+      <p class="muted small center">Tip: add Settled to your home screen. Your plan is saved on this phone.</p>`;
+  }
+
+  // ---------- status card (top of Done, Tonight and Start) ----------
+  function nextNightInfo() {
+    if (!state.cart.length || state.schedule.mode === 'now') return null;
+    const st = planStats();
+    const n = st.nights.find((x) => !st.map[x].every((g) => st.given.has(g.key)) && nightDate(x) >= today()) ||
+              st.nights.find((x) => !st.map[x].every((g) => st.given.has(g.key)));
+    if (!n) return null;
+    const days = Math.round((nightDate(n) - today()) / DAY);
+    const amount = r2(st.map[n].reduce((s2, g) => s2 + (st.given.has(g.key) ? 0 : g.amount), 0));
+    return { n, days, amount, tonight: nightNow() === n };
+  }
+  function statusCardHtml() {
+    const totalOwed = sum(owed());
+    if (!totalOwed) return '';
+    const left = sum(leftBy(true));
+    let line; let btn;
+    if (left === 0) { line = 'Everything is given. Alhamdulillah.'; btn = '<a class="btn primary" href="#done">See my Settled card</a>'; }
+    else if (!state.cart.length) { line = 'Next: choose where your giving goes.'; btn = '<a class="btn primary" href="#cart">Choose campaigns</a>'; }
+    else if (state.schedule.mode === 'now') { line = 'Next: give the rest, all at once.'; btn = '<a class="btn primary" href="#schedule">Give now</a>'; }
+    else {
+      const nx = nextNightInfo();
+      if (!nx) { line = 'Next: see your list.'; btn = '<a class="btn primary" href="#schedule">See my list</a>'; }
+      else if (nx.tonight) { line = `Tonight is night ${nx.n}: <b>${fmt(nx.amount)}</b>.`; btn = '<a class="btn primary" href="#tonight">Give tonight</a>'; }
+      else if (nx.days > 0) { line = `Next: night ${nx.n}, in ${nx.days} day${nx.days === 1 ? '' : 's'} (${esc(dayLabel(nightDate(nx.n)))}): <b>${fmt(nx.amount)}</b>.`; btn = '<a class="btn primary" href="#tonight">See my nights</a>'; }
+      else { line = `Night ${nx.n} is waiting: <b>${fmt(nx.amount)}</b>.`; btn = '<a class="btn primary" href="#tonight">Give now</a>'; }
+    }
+    const pct = Math.min(100, Math.round(((totalOwed - left) / totalOwed) * 100));
+    return `<div class="card status-card">
+      <div class="status-top"><div><span class="muted small">Left to give</span><div class="big-amount">${fmt(left)}</div></div>
+        <div class="ring" style="--p:${pct}"><span>${pct}%</span></div></div>
+      <p class="status-line">${line}</p>${btn}</div>`;
+  }
+
+  // ---------- 6. done: the Settled card ----------
+  const HIJRI_YEAR = 1448; // Ramadan 2027
+  function obligationRows() {
+    const o = owed(); const p = paid(true); const c = cartBy();
+    return TYPES.filter((t) => o[t] > 0).map((t) => {
+      const left = Math.max(0, r2(o[t] - p[t]));
+      const state2 = left === 0 ? 'ok' : p[t] > 0 ? 'part' : c[t] > 0 ? 'plan' : 'calc';
+      const word = { ok: 'Settled', part: 'Partly given', plan: 'Planned', calc: 'Worked out' }[state2];
+      return { t, label: LABEL[t], state: state2, word, owed: o[t], paid: p[t] };
+    });
+  }
+  function renderDone() {
+    const totalOwed = sum(owed());
+    const left = sum(leftBy(true));
+    const p = paid(true);
+    if (!totalOwed) {
+      $('#done-body').innerHTML = `<div class="card done-hero"><h1>Nothing owed yet</h1><p class="lede">Start by working out what you owe. It takes about 5 minutes.</p><div class="done-actions"><a class="btn primary" href="#start">Start</a></div></div>`;
+      return;
+    }
+    const rows = obligationRows();
+    const settled = left === 0;
+    const tick = (ok) => ok ? '<span class="tick on" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5 10.5l3.2 3.2L15 7"/></svg></span>' : '<span class="tick" aria-hidden="true"></span>';
+    const card = `<div class="card settled-card ${settled ? 'is-settled' : ''}">
+      <div class="sc-head"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15"/><path d="M10 16.5l4 4 8-9"/></svg></span>
+        <div><b>${settled ? 'Settled' : 'My Ramadan giving'}</b><span>Ramadan ${HIJRI_YEAR}</span></div></div>
+      <ul class="sc-rows">${rows.map((r) => `<li>${tick(r.state === 'ok')}<span class="sc-name">${r.label}</span><span class="status ${r.state}">${r.word}</span>
+        <span class="sc-amt">${fmt(r.paid)} of ${fmt(r.owed)}</span></li>`).join('')}</ul>
+      ${settled
+        ? `<p class="sc-foot">Your Ramadan dues are settled. May Allah accept it from you.${p.sadaqah ? ` Plus ${fmt(p.sadaqah)} of extra charity.` : ''}</p>
+           <div class="done-actions"><button class="btn primary big" data-action="share-card">Share my Settled card</button></div>
+           <p class="muted small center">The picture you share shows ticks, never amounts.</p>`
+        : `<p class="sc-foot">${rows.filter((r) => r.state === 'ok').length} of ${rows.length} settled. Each tick turns green once it’s all given.</p>`}
+    </div>`;
+    const next = settled ? '' : `<div class="card"><h2>What happens next</h2><ol class="next-list">
+        <li>Add the reminders to your calendar, so you get a nudge each giving night. ${state.cart.length && state.schedule.mode !== 'now' ? '<button class="link" data-action="calendar">Add reminders</button>' : ''}</li>
+        <li>On each night, open Settled. It opens straight to that night’s list.</li>
+        <li>Tap Give, give on LaunchGood, come back and tap Done. About a minute.</li>
+        <li>When every tick is green, share your Settled card.</li>
+      </ol></div>`;
+    $('#done-body').innerHTML = (settled ? '' : statusCardHtml()) + card + next;
+  }
+
+  async function shareCard() {
+    const rows = obligationRows();
+    const W = 1080, H = 1350;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d');
+    try { await document.fonts.ready; } catch (e) { /* ignore */ }
+    const F = (w, size) => `${w} ${size}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+    x.fillStyle = '#EDF7F0'; x.fillRect(0, 0, W, H);
+    const card = (cx, cy, cw, ch, r) => { x.beginPath(); x.moveTo(cx + r, cy); x.arcTo(cx + cw, cy, cx + cw, cy + ch, r); x.arcTo(cx + cw, cy + ch, cx, cy + ch, r); x.arcTo(cx, cy + ch, cx, cy, r); x.arcTo(cx, cy, cx + cw, cy, r); x.closePath(); };
+    x.fillStyle = '#fff'; card(80, 120, W - 160, H - 240, 40); x.fill();
+    const check = (cx, cy, rad, on) => {
+      x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2);
+      if (on) { x.fillStyle = '#4AA567'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = rad / 5; x.lineCap = 'round'; x.lineJoin = 'round';
+        x.beginPath(); x.moveTo(cx - rad * 0.4, cy + rad * 0.05); x.lineTo(cx - rad * 0.1, cy + rad * 0.35); x.lineTo(cx + rad * 0.45, cy - rad * 0.3); x.stroke(); }
+      else { x.strokeStyle = '#D4D4D4'; x.lineWidth = 4; x.stroke(); }
+    };
+    check(W / 2, 290, 70, true);
+    x.textAlign = 'center'; x.fillStyle = '#000';
+    x.font = F(700, 72); x.fillText('Settled', W / 2, 450);
+    x.font = F(500, 36); x.fillStyle = '#525252'; x.fillText(`Ramadan ${HIJRI_YEAR}`, W / 2, 510);
+    x.textAlign = 'left';
+    rows.forEach((r, i) => {
+      const y = 640 + i * 110;
+      x.fillStyle = '#E5E7EB'; x.fillRect(180, y - 62, W - 360, 2);
+      check(220, y, 26, r.state === 'ok');
+      x.fillStyle = '#000'; x.font = F(600, 44); x.fillText(r.label, 280, y + 15);
+    });
+    x.textAlign = 'center'; x.fillStyle = '#3B8A54'; x.font = F(600, 34);
+    x.fillText('My Ramadan dues are settled. Alhamdulillah.', W / 2, H - 250);
+    x.fillStyle = '#525252'; x.font = F(500, 28); x.fillText('Work out yours with Settled', W / 2, H - 195);
+    x.fillText(location.host, W / 2, H - 155);
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+    if (!blob) { toast('Couldn’t make the picture on this browser. Take a screenshot of your Settled card instead.', 4500); return; }
+    const file = new File([blob], 'settled.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: 'My Ramadan dues are settled ✓', url: appUrl('') }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'settled.png';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Saved your Settled card. Share it from your photos or downloads.', 4000);
   }
 
   async function share() {
@@ -727,7 +968,7 @@
       if (navigator.share) { await navigator.share({ title: 'Settled', text, url }); return; }
       await navigator.clipboard.writeText(`${text} ${url}`);
       toast('Copied. Paste it anywhere.');
-    } catch (e) { /* cancelled */ }
+    } catch (e) { if (e && e.name !== 'AbortError') toast('Couldn’t share from this browser. Take a screenshot of your Settled card instead.', 4500); }
   }
 
   // ---------- misc ----------
@@ -741,5 +982,10 @@
 
   window.addEventListener('hashchange', route);
   hydrate();
+  applyHide();
+  // Coming back with a plan: open tonight's list during the nights, or your progress otherwise.
+  if (!location.hash && state.cart.length && state.welcomed) {
+    location.replace('#' + (nightNow() && state.schedule.mode !== 'now' ? 'tonight' : 'done'));
+  }
   route();
 })();
