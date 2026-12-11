@@ -371,3 +371,80 @@ body { background-color: var(--bg-soft); background-image: var(--pattern); backg
 .verse blockquote { margin: 0; font-size: 15px; line-height: 22px; color: var(--ink-2); font-style: italic; }
 .verse figcaption { margin-top: 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--green-dark); letter-spacing: .02em; }
 @media (max-width: 600px) { .verse .ar { font-size: 22px; } }
+
+/* ---------- name, home art, polish (11 Dec) ---------- */
+.brand-ar { font-family: 'Amiri', serif; font-weight: 400; font-size: .9em; color: var(--green-dark); margin-left: 6px; }
+.brand-mark.pending circle { fill: var(--track); }
+.brand-mark.pending path { stroke: #A3A3A3; }
+
+.hero.art { position: relative; overflow: hidden; border-radius: 16px; margin: 8px 0 16px; min-height: 300px; display: flex; align-items: flex-start; box-shadow: var(--shadow); background: var(--bg); }
+.hero-scene { position: absolute; inset: 0; }
+.hero-scene .scene { height: 100%; }
+.hero-text { position: relative; padding: 28px 28px 120px; max-width: 560px; }
+.hero.art .lede { color: var(--ink-2); }
+.hero-verse { margin: 16px 0 0; display: grid; gap: 2px; }
+.hero-verse .ar { font-family: 'Amiri', serif; font-size: 22px; line-height: 1.8; color: var(--green-dark); }
+.hero-verse .en { font-size: 13px; line-height: 18px; color: var(--muted); font-style: italic; }
+
+/* step ticks drawn, not typed, so they sit centred */
+.progress a.done i::after { content: ''; width: 12px; height: 12px; background: #fff;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3l2.2 2.2L9.5 3.7' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3l2.2 2.2L9.5 3.7' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.progress a { transition: background .2s, color .2s; }
+.progress a:hover { color: var(--ink); }
+
+.btn:not(.primary):not(.ghost):hover { border-color: var(--ink-2); background: var(--bg-soft); }
+.chip { transition: background .15s, border-color .15s; }
+.card { transition: box-shadow .2s; }
+.amount-tag, .big-amount, .sum-grid b, .gift .a { font-variant-numeric: tabular-nums; }
+#toast { max-width: min(92vw, 440px); text-align: center; }
+::selection { background: var(--green-soft); }
+
+@media (max-width: 600px) {
+  .hero.art { min-height: 340px; }
+  .hero-text { padding: 22px 20px 110px; }
+  .hero.art h1 { font-size: 26px; line-height: 32px; }
+}
+.hero.art { min-height: 0; background: linear-gradient(180deg, #FFFFFF 0%, #F3FAF5 55%, #E6F4EA 100%); }
+.hero-scene { inset: auto 0 0 0; height: 150px; }
+.hero-text { padding: 28px 28px 160px; }
+@media (max-width: 600px) { .hero.art { min-height: 0; } .hero-text { padding: 22px 20px 150px; } .hero-scene { height: 130px; } }
+.progress a.done i::after { display: block; }
+.progress a.done i::after { -webkit-mask: none; mask: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3l2.2 2.2L9.5 3.7' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat; }
+.progress a.done i::after { content: none; }
+.progress a.done i { background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3l2.2 2.2L9.5 3.7' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat; }
+
+/* ---------- light Ramadan theme (11 Dec) ---------- */
+:root { --cream: #FFFBF3; --gold: #C9A24D; --gold-soft: #F6EBD0; }
+body { background-color: #FBFAF5; }
+.welcome-art { position: relative; }
+.welcome-art .lanterns { position: absolute; top: 0; left: 24px; width: 130px; height: auto; z-index: 1; }
+.hero-lanterns { position: absolute; top: 0; right: 24px; width: 150px; z-index: 1; pointer-events: none; }
+.hero-lanterns .lanterns { width: 100%; height: auto; display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .lanterns .sw { animation: sway 6s ease-in-out infinite; transform-origin: top center; transform-box: fill-box; }
+  .lanterns > g:nth-child(2) .sw { animation-duration: 7s; animation-delay: -2s; }
+  .lanterns > g:nth-child(3) .sw { animation-duration: 5.5s; animation-delay: -4s; }
+}
+@keyframes sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+.hero.art { background: linear-gradient(180deg, #FFFFFF 0%, var(--cream) 50%, #EAF5EC 100%); }
+.hero-text { max-width: 520px; }
+
+/* arch frames for verses */
+.verse { position: relative; background: var(--cream); border: 1px solid var(--gold-soft); border-radius: 160px 160px 16px 16px; padding: 40px 28px 22px; }
+.verse.card { background: var(--cream); }
+.verse::before { content: ''; position: absolute; top: -9px; left: 50%; width: 16px; height: 16px; transform: translateX(-50%) rotate(45deg); background: var(--gold); border-radius: 3px; box-shadow: 0 0 0 4px var(--cream); }
+.verse figcaption { color: #9A7A2F; }
+.welcome .verse { border-radius: 120px 120px 16px 16px; }
+.hero-verse { padding-left: 12px; border-left: 3px solid var(--gold); }
+
+.tonight-card .night-sky .eyebrow { background: rgba(217, 180, 90, .18); }
+.status-card { border-color: var(--gold-soft); box-shadow: var(--shadow), inset 0 3px 0 var(--green); }
+.welcome-meta span { background: var(--cream); border-color: var(--gold-soft); }
+
+@media (max-width: 600px) {
+  .hero-lanterns { width: 96px; right: 12px; }
+  .welcome-art .lanterns { width: 96px; left: 16px; }
+  .hero.art .hero-text h1 { padding-right: 70px; }
+  .verse { border-radius: 110px 110px 16px 16px; padding: 34px 18px 18px; }
+}
