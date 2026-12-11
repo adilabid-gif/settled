@@ -209,7 +209,7 @@
             <button class="round" data-action="people" data-step="1" aria-label="One more person">+</button>
           </div>
           <span class="times">people ×</span>
-          <div class="money narrow"><span>$</span><input inputmode="decimal" data-path="settings.fitrPerPerson" aria-label="Amount per person" /></div>
+          <div class="money narrow"><span class="sym">$</span><input inputmode="decimal" data-path="settings.fitrPerPerson" aria-label="Amount per person" /></div>
         </div>
         <p class="countdown" id="fitr-countdown"></p>
         <details class="tip"><summary>Who do I count?</summary><p>Everyone you support, including children and anyone born before Eid. Give it before the Eid prayer so it reaches people in time. Many give it early in the last 10 nights.</p></details>
@@ -282,6 +282,7 @@
         <h1>Your giving cart</h1>
         <p class="lede">Choose where your giving goes. Let us suggest campaigns, or browse and add your own.</p>
       </div>
+      <div id="cart-swaps"></div>
       <div class="cover" id="cover"></div>
 
       <div class="card">
@@ -326,6 +327,11 @@
     <!-- TONIGHT -->
     <section class="view" id="view-tonight">
       <div id="tonight-body"></div>
+    </section>
+
+    <!-- FAMILY (opened from a shared link) -->
+    <section class="view" id="view-family">
+      <div id="family-body"></div>
     </section>
 
     <!-- 6 DONE -->

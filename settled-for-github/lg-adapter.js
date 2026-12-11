@@ -291,6 +291,42 @@ async function browseCampaigns(opts) {
   }
 }
 
+/**
+ * Is each campaign in a plan still taking gifts? items: [{ id, title }] (at most 12).
+ * Looks each one up by name and matches on id. Returns { id: 'open' | 'ended' | 'funded' | 'unknown' }.
+ * 'unknown' (not found, or the API is down) never triggers a swap.
+ */
+const checkCache = new Map(); // id -> { at, state }
+async function checkCampaigns(items) {
+  const out = {};
+  const list = (items || []).filter((i) => i && i.id && i.title).slice(0, 12);
+  if (!configured()) { list.forEach((i) => { out[String(i.id)] = 'unknown'; }); return out; }
+  await Promise.all(list.map(async (i) => {
+    const id = String(i.id);
+    const hit = checkCache.get(id);
+    if (hit && Date.now() - hit.at < RESULT_TTL_MS) { out[id] = hit.state; return; }
+    let state = 'unknown';
+    try {
+      const params = new URLSearchParams({ q: String(i.title).slice(0, 80), limit: '20' });
+      let res = await callCampaigns(params.toString());
+      if (res.status === 401) { token = null; res = await callCampaigns(params.toString()); }
+      if (res.ok) {
+        const body = await res.json();
+        const raw = (Array.isArray(body && body.data) ? body.data : []).find((r) => String(r.id) === id);
+        if (raw) {
+          const c = normalize(raw);
+          if (!stillOpen(c) || /closed|ended|expired|inactive|cancel/i.test(c.status)) state = 'ended';
+          else if (c.fundedPercentage >= 100) state = 'funded';
+          else state = 'open';
+        }
+      }
+    } catch (e) { /* stay unknown */ }
+    checkCache.set(id, { at: Date.now(), state });
+    out[id] = state;
+  }));
+  return out;
+}
+
 async function callCampaigns(query) {
   const access = await getToken();
   return fetch(`${apiBase()}/campaigns?${query}`, {
@@ -303,8 +339,9 @@ async function callCampaigns(query) {
 function _reset() {
   token = null;
   cache.clear();
+  checkCache.clear();
   pausedUntil = 0;
   lastError = null;
 }
 
-module.exports = { searchCampaigns, searchPool, browseCampaigns, configured, status, normalize, buildQuery, money, safeUrl, stillOpen, _reset };
+module.exports = { checkCampaigns, searchCampaigns, searchPool, browseCampaigns, configured, status, normalize, buildQuery, money, safeUrl, stillOpen, _reset };

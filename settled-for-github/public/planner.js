@@ -278,7 +278,12 @@
     const o = opts || {};
     const nights = nightsFor(o.mode).filter((n) => !o.from || n >= o.from);
     const minPiece = Math.round((num(o.minPiece) || 5) * 100);
-    const w = (n) => (o.mode !== 'odd' && o.oddBoost && n % 2 ? 2 : 1);
+    // boost 0-3: 0 even, 1 a bit more on odd nights, 2 double on odd nights, 3 most on the 27th.
+    // In odd-nights mode every night is odd, so the levels lift the 27th instead.
+    const lvl = Math.max(0, Math.min(3, Math.round(o.boost !== undefined ? num(o.boost) : (o.oddBoost ? 2 : 0))));
+    const oddW = o.mode === 'odd' ? 1 : [1, 1.5, 2, 2][lvl];
+    const w27 = o.mode === 'odd' ? [1, 1.5, 2, 3][lvl] : [1, 1, 1, 2.5][lvl];
+    const w = (n) => (n % 2 ? oddW : 1) * (n === 27 ? w27 : 1);
     const list = (items || []).map((i) => ({ id: i.id, left: Math.round(num(i.amount) * 100) })).filter((i) => i.left > 0);
     const total = list.reduce((s, i) => s + i.left, 0);
     const map = {}; nights.forEach((n) => { map[n] = []; });

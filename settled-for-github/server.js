@@ -1,8 +1,8 @@
-// Settled — tiny server with no dependencies. Run: node server.js
+// Adā — tiny server with no dependencies. Run: node server.js
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { searchCampaigns, searchPool, browseCampaigns, configured, status } = require('./lg-adapter');
+const { checkCampaigns, searchCampaigns, searchPool, browseCampaigns, configured, status } = require('./lg-adapter');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -26,6 +26,15 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/api/health') {
     return send(res, 200, { ok: true, launchgoodApi: configured() ? 'configured' : 'sample data', ...status() });
+  }
+
+  // Which plan campaigns have ended or filled up? ?items=[{"id":"1","title":"..."}]
+  if (url.pathname === '/api/check') {
+    let items = [];
+    try { items = JSON.parse(url.searchParams.get('items') || '[]'); } catch (e) { items = []; }
+    if (!Array.isArray(items)) items = [];
+    items = items.slice(0, 12).map((i) => ({ id: String((i && i.id) || '').slice(0, 20), title: String((i && i.title) || '').slice(0, 120) }));
+    return send(res, 200, { states: await checkCampaigns(items) });
   }
 
   if (url.pathname === '/api/campaigns') {
@@ -59,5 +68,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Settled running on http://localhost:${PORT} — LaunchGood API: ${configured() ? 'configured' : 'using sample campaigns'}`);
+  console.log(`Adā running on http://localhost:${PORT} — LaunchGood API: ${configured() ? 'configured' : 'using sample campaigns'}`);
 });

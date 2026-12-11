@@ -93,5 +93,17 @@ console.log('all planner tests passed');
   assert.strictEqual(Object.values(one).flat().reduce((s, g) => s + g.amount, 0), 10);
   const pk = P.buildPlan({ amount: 100000, type: 'sadaqah', prefs: {}, campaigns: [], currency: 'PKR', rate: 279.225 });
   assert.strictEqual(pk.amount, 100000);
+  // Slider levels: totals still add up, and level 3 puts the most on night 27.
+  for (const mode of ['every', 'odd']) {
+    for (const boost of [0, 1, 2, 3]) {
+      const m = P.assignNights([{ id: 'z', amount: 90000 }], { mode, boost, minPiece: 1000 });
+      const tot = (n) => m[n].reduce((t, g) => t + g.amount, 0);
+      const ns = Object.keys(m).map(Number);
+      assert.strictEqual(ns.reduce((s, n) => s + tot(n), 0), 90000, `${mode} boost ${boost} adds up`);
+      if (boost === 3) assert.ok(ns.every((n) => n === 27 || tot(27) > tot(n)), `${mode}: 27th biggest`);
+      if (boost === 0 && mode === 'every') assert.ok(Math.abs(tot(23) - tot(22)) <= 1, 'even split');
+      if (boost === 2 && mode === 'every') assert.ok(Math.abs(tot(23) - 2 * tot(22)) <= 2, 'double on odd');
+    }
+  }
   console.log('assignNights tests passed');
 }

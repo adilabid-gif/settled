@@ -1,8 +1,10 @@
-# Settled
+# Adā · أداء
+
+_Adā (أداء): fulfilling what is due, on time._
 
 **Know what you owe this Ramadan. Pay it. Be done.**
 
-Settled works out a person's four Ramadan obligations in plain words — Zakat, Zakat al-Fitr, Fidya and Kaffarah — keeps one ledger of what they've given anywhere (family abroad, the masjid box, LaunchGood), and sends each remaining amount to the right kind of LaunchGood campaign.
+Adā works out a person's four Ramadan obligations in plain words — Zakat, Zakat al-Fitr, Fidya and Kaffarah — keeps one ledger of what they've given anywhere (family abroad, the masjid box, LaunchGood), and sends each remaining amount to the right kind of LaunchGood campaign.
 
 Built for **BuildGood**, the Ramadan buildathon (Social Good track).
 
@@ -22,12 +24,14 @@ A welcome screen, then one guided flow in six steps. Small ⓘ tips explain the 
 2. **What I owe**: Zakat (cash, gold by karat and grams, silver, shares, retirement, crypto, debts; gold vs silver nisab side by side), Zakat al-Fitr per person with a countdown to Eid, and missed fasts with a verdict per reason (make up, Fidya or Kaffarah) and the amount.
 3. **Already given**: log what you gave anywhere. Zakat to someone who can't receive Zakat is counted as Sadaqah.
 4. **Giving cart**: **Suggest campaigns** fills the cart with live LaunchGood campaigns and says what each gift counts as; change the type or amount, remove, or browse and add your own. Zakat and Fitr only go to Zakat-verified campaigns; Fidya and Kaffarah to food and water campaigns.
-5. **When to give**: every night (21 to 29, optional double on odd nights), odd nights only, or all at once. Each night has just one or two gifts. **Add reminders to my calendar** adds one reminder per night that links back to that night's list.
-6. **Done**: a status card (left to give, next night, one button) and the **Settled card**: a tick per obligation. When every tick is green, share it as a picture with no amounts.
+5. **When to give**: every night (21 to 29), odd nights only, or all at once, with a slider from even to more on odd nights to most on the 27th. Each night has just one or two gifts. **Add reminders to my calendar** adds a reminder at Maghrib each giving night ("Night 23 tonight: 2 gifts"), timed for your city or location, plus a Zakat al-Fitr check two days before Eid. Zakat al-Fitr goes on the first night and is marked "Due before Eid"; if it's still unpaid late, Adā warns you.
+6. **Done**: a status card (left to give, next night, one button) and the **Adā card**: a tick per obligation. When every tick is green, share it as a picture with no amounts.
 
-**Tonight**: during the last 10 nights Settled opens straight to tonight's list: Give (opens LaunchGood), Copy amount, Done. Missed nights can be given now or spread over the nights left.
+**Tonight**: during the last 10 nights Adā opens straight to tonight's list: Give (opens LaunchGood), Copy amount, Done. Missed nights can be given now or spread over the nights left. If a campaign in the plan ends or is fully funded, Adā swaps in a similar one (same rules) and tells you.
 
-**Hide amounts**: one tap in the top bar hides every figure, for using Settled around others.
+**Family Fitr**: on Done, list who pays for how many and share one link. Family members open it with no account and see their share.
+
+**Hide amounts**: one tap in the top bar hides every figure, for using Adā around others.
 
 Private by default: everything stays in the browser (localStorage). No account.
 
@@ -66,7 +70,7 @@ How it works: the server swaps the ID and secret for a 15-minute token, gets a n
 - **Fidya:** one person's meals per day, only for fasts you can't make up. Delayed make-ups add Fidya in the Shafi'i, Maliki and Hanbali schools.
 - **Kaffarah:** fast 60 consecutive days; feed 60 people only if unable. For deliberate eating or drinking, Hanafi and Maliki scholars require it; Shafi'i and Hanbali only for intercourse.
 
-Settled is a helper, not a fatwa. Complex cases should be checked with a scholar.
+Adā is a helper, not a fatwa. Complex cases should be checked with a scholar.
 
 ## Files
 
