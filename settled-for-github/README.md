@@ -18,7 +18,7 @@ Built for **BuildGood**, the Ramadan buildathon (Social Good track).
 
 ## What it does
 
-A welcome screen, then one guided flow in six steps. Small ⓘ tips explain the tricky words (nisab, hawl, Fidya, Kaffarah, Zakat-eligible) right where they come up.
+A welcome screen, then one guided flow in six steps. Or **just tell Adā**: speak (or type) something like “2 lakh in the bank, 3 tolas of 22 karat gold, we’re 6, I missed 4 fasts when I was sick”. A built-in reader (`public/listen.js`, no AI, no key) picks out the facts and shows “Here’s what I heard”; the tested rules engine works out what's owed, and one tap fills the giving cart. Small ⓘ tips explain the tricky words (nisab, hawl, Fidya, Kaffarah, Zakat-eligible) right where they come up.
 
 1. **Start**: savings? missed fasts? how many people? Plus currency (USD, GBP, EUR, PKR) and school of thought. Steps that don't apply are hidden.
 2. **What I owe**: Zakat (cash, gold by karat and grams, silver, shares, retirement, crypto, debts; gold vs silver nisab side by side), Zakat al-Fitr per person with a countdown to Eid, and missed fasts with a verdict per reason (make up, Fidya or Kaffarah) and the amount.

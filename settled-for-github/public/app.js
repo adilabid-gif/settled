@@ -335,6 +335,12 @@
     else if (a === 'gift-undo') giftUndo(btn.dataset.key);
     else if (a === 'copy') copyAmount(Number(btn.dataset.amount));
     else if (a === 'copy-fam') { const v = Number(btn.dataset.amount); const code = btn.dataset.code; const txt = code === 'PKR' ? String(Math.round(v)) : v.toFixed(2); navigator.clipboard.writeText(txt).then(() => toast(`Copied ${fmtIn(v, code)}.`), () => toast(fmtIn(v, code))); }
+    else if (a === 'talk-open') { state.welcomed = true; save(); route(); setTimeout(() => { const t = $('#talk'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('#talk-text').focus(); } }, 50); }
+    else if (a === 'mic') toggleMic();
+    else if (a === 'talk-go') talkGo();
+    else if (a === 'talk-drop') { if (heard) { dropFact(btn.dataset.k); showHeard(); } }
+    else if (a === 'talk-apply') talkApply(btn.dataset.next);
+    else if (a === 'talk-reset') { heard = null; $('#talk-result').innerHTML = ''; $('#talk-text').value = ''; $('#talk-text').focus(); }
     else if (a === 'swaps-ok') { state.swaps.forEach((x) => { x.seen = true; }); save(); route(); }
     else if (a === 'locate') locate();
     else if (a === 'fam-add') { famRows().push({ name: '', people: 1 }); save(); renderFamilyCard(); }
@@ -1345,6 +1351,150 @@
       <div class="center"><a class="btn" href="#start">Work out my own with Adā</a></div>`;
   }
 
+
+  // ---------- just tell Adā: speak or type, Adā fills everything in ----------
+  // The built-in reader (listen.js) only picks out facts. The tested rules engine does every sum.
+  const Lsn = window.AdaListen;
+  let heard = null;
+  let rec = null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function talkHint(msg) { const h = $('#talk-hint'); if (h) h.textContent = msg || ''; }
+  function initTalk() {
+    const mic = $('[data-action="mic"]');
+    if (!SR && mic) { mic.hidden = true; talkHint('Type it in. Speaking works in Chrome, Edge and Safari.'); }
+    else talkHint('Tap the mic and speak, or type. English for now.');
+  }
+  function toggleMic() {
+    if (!SR) return;
+    if (rec) { rec.stop(); return; }
+    const box = $('#talk-text');
+    const base = box.value.trim() ? box.value.trim() + ' ' : '';
+    rec = new SR();
+    rec.lang = /^en/i.test(navigator.language || '') ? navigator.language : 'en-GB';
+    rec.interimResults = true; rec.continuous = true;
+    let finalText = '';
+    rec.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) finalText += e.results[i][0].transcript + ' ';
+        else interim += e.results[i][0].transcript;
+      }
+      box.value = (base + finalText + interim).trim();
+    };
+    rec.onerror = (e) => { talkHint(e.error === 'not-allowed' ? 'Allow the microphone in your browser, or type instead.' : 'Couldn’t hear that. Try again, or type instead.'); };
+    rec.onend = () => {
+      rec = null; setMic(false);
+      if (box.value.trim()) talkGo();
+    };
+    try { rec.start(); setMic(true); talkHint('Listening… tap the mic again when you’re done.'); }
+    catch (e) { rec = null; setMic(false); talkHint('Couldn’t start the microphone. Type instead.'); }
+  }
+  function setMic(on) { const m = $('[data-action="mic"]'); if (m) { m.classList.toggle('on', on); m.setAttribute('aria-pressed', String(on)); m.setAttribute('aria-label', on ? 'Stop listening' : 'Speak'); } }
+
+  function talkGo() {
+    const text = $('#talk-text').value.trim();
+    if (!text) { talkHint('Say or type a sentence first.'); return; }
+    const f = Lsn.clean(Lsn.parse(text));
+    const intent = P.parseIntentKeywords(text);
+    f.causes = intent.causes; f.countries = intent.countries;
+    heard = f;
+    if (Lsn.isEmpty(f) && !f.causes.length && !f.countries.length) {
+      heard = null;
+      $('#talk-result').innerHTML = `<div class="heard empty"><p><b>I didn’t catch any amounts.</b> Try something like “I have 50,000 dollars in savings, we’re 4 people”. Say the amount and what it is: bank, gold, shares, debts.</p></div>`;
+      return;
+    }
+    showHeard();
+  }
+  const UNIT_WORD = { gram: 'g', tola: 'tola', ounce: 'oz' };
+  const FIELD_LABEL = { cash: 'Cash and bank', owedToYou: 'Money owed to you', crypto: 'Crypto', businessStock: 'Business stock', shares: 'Shares and funds', retirement: 'Pension', debtsDueNow: 'Debts due now' };
+  const SHORT_REASON = { temporary: 'illness, travel or period', permanent: 'can’t make them up', pregnancy: 'pregnant or breastfeeding', delayed: 'from last Ramadan, not made up', ateDeliberately: 'broke on purpose', intercourse: 'broke through intercourse' };
+  function heardRows(f) {
+    const code = f.currency || cur();
+    const money = (n) => fmtIn(n, code);
+    const rows = [];
+    if (f.currency && f.currency !== cur()) rows.push(['currency', 'Currency', CURRENCIES[f.currency].label]);
+    Lsn.MONEY_FIELDS.forEach((k) => { if (f[k]) rows.push([k, FIELD_LABEL[k], money(f[k])]); });
+    f.gold.forEach((g, i) => rows.push([`gold.${i}`, 'Gold', `${g.qty} ${UNIT_WORD[g.unit]}${g.unit === 'gram' ? '' : g.qty === 1 ? '' : 's'}${g.unit !== 'gram' ? ` (${r2(g.qty * Lsn.UNIT_GRAMS[g.unit])} g)` : ''}${g.karat ? `, ${g.karat} karat` : ', karat not said (I’ll use 22k)'}${g.worn ? ', worn' : ''}`]));
+    if (f.silver) rows.push(['silver', 'Silver', `${f.silver.qty} ${UNIT_WORD[f.silver.unit]}${f.silver.unit !== 'gram' ? ` (${r2(f.silver.qty * Lsn.UNIT_GRAMS[f.silver.unit])} g)` : ''}`]);
+    if (f.people) rows.push(['people', 'People you pay Zakat al-Fitr for', String(f.people)]);
+    f.fasts.forEach((x, i) => rows.push([`fasts.${i}`, 'Missed fasts', `${x.days} (${SHORT_REASON[x.reason]})`]));
+    if (f.school) rows.push(['school', 'School of thought', f.school === 'shafii' ? 'Shafi’i' : f.school[0].toUpperCase() + f.school.slice(1)]);
+    if (f.causes.length) rows.push(['causes', 'Causes you care about', f.causes.map((c) => P.CAUSES[c] || c).join(', ')]);
+    if (f.countries.length) rows.push(['countries', 'Places', f.countries.map((c) => (P.COUNTRY_NAMES[c] || c).replace(/^the /, '')).join(', ')]);
+    if (f.mode) rows.push(['mode', 'When to give', { every: 'Every night of the last 10', odd: 'Odd nights', now: 'All at once' }[f.mode]]);
+    return rows;
+  }
+  function dropFact(k) {
+    const f = heard;
+    if (k.startsWith('gold.')) f.gold.splice(Number(k.slice(5)), 1);
+    else if (k.startsWith('fasts.')) f.fasts.splice(Number(k.slice(6)), 1);
+    else if (k === 'causes' || k === 'countries') f[k] = [];
+    else f[k] = null;
+  }
+  // Put the facts into a copy of the plan (or the real one).
+  function applyFacts(target, f) {
+    const s = target;
+    if (f.currency && f.currency !== s.settings.currency) {
+      s.settings.currency = f.currency;
+      PRICE_KEYS.forEach((k) => { s.settings[k] = CURRENCIES[f.currency][k]; delete s.touched[k]; });
+    }
+    let wealth = false;
+    Lsn.MONEY_FIELDS.forEach((k) => { if (f[k]) { s.zakat[k] = String(f[k]); if (k !== 'debtsDueNow') wealth = true; } });
+    if (f.gold.length) { s.zakat.goldItems = f.gold.map((g) => ({ grams: String(r2(g.qty * Lsn.UNIT_GRAMS[g.unit])), karat: g.karat || 22, worn: !!g.worn })); wealth = true; }
+    if (f.silver) { s.zakat.silverGrams = String(r2(f.silver.qty * Lsn.UNIT_GRAMS[f.silver.unit])); wealth = true; }
+    if (wealth) s.applies.wealth = 'yes';
+    if (f.people) s.fitr.people = f.people;
+    if (f.fasts.length) { s.fasts.groups = f.fasts.map((x) => ({ days: String(x.days), reason: x.reason })); s.applies.fasts = 'yes'; }
+    if (f.cannotFast60 !== null) s.fasts.cannotFast60 = f.cannotFast60;
+    if (f.school) s.settings.school = f.school;
+    f.causes.forEach((c) => { if (!s.prefs.causes.includes(c)) s.prefs.causes.push(c); });
+    f.countries.forEach((c) => { if (!s.prefs.countries.includes(c)) s.prefs.countries.push(c); });
+    if (f.mode) s.schedule.mode = f.mode;
+    return s;
+  }
+  function previewOwed(f) {
+    const real = state;
+    try { state = applyFacts(clone(real), f); return { o: owed(), code: cur(), z: zakatResult() }; }
+    finally { state = real; }
+  }
+  function showHeard() {
+    const f = heard;
+    const rows = heardRows(f);
+    const pv = previewOwed(f);
+    const money = (n) => (state.hideAmounts ? '••••' : fmtIn(n, pv.code));
+    const owedRows = TYPES.filter((t) => pv.o[t] > 0).map((t) => `<li><span>${LABEL[t]}</span><b>${money(pv.o[t])}</b></li>`).join('');
+    const total = TYPES.reduce((t, k) => t + pv.o[k], 0);
+    const wealthNote = (Lsn.MONEY_FIELDS.some((k) => f[k]) || f.gold.length || f.silver) && !pv.o.zakat
+      ? '<p class="muted small">No Zakat is due on what you said: it’s below the nisab (the minimum amount).</p>' : '';
+    $('#talk-result').innerHTML = `<div class="heard">
+      <h3>Here’s what I heard</h3>
+      <ul class="heard-list">${rows.map(([k, label, v]) => `<li><span class="hl">${esc(label)}</span><span class="hv">${esc(v)}</span><button class="icon-btn" data-action="talk-drop" data-k="${esc(k)}" aria-label="Remove ${esc(label)}">✕</button></li>`).join('')}</ul>
+      <p class="muted small">Wrong? Tap ✕ to drop it, or change the words above and tap Work it out again.</p>
+      ${total ? `<h3>What you owe</h3><ul class="owe-mini">${owedRows}<li class="tot"><span>In all</span><b>${money(total)}</b></li></ul>` : '<p class="muted small">Nothing owed from what you said yet.</p>'}
+      ${wealthNote}
+      <div class="done-actions left">
+        ${total ? '<button class="btn primary" data-action="talk-apply" data-next="plan">Looks right: plan my giving</button>' : ''}
+        <button class="btn" data-action="talk-apply" data-next="owe">Check the details</button>
+        <button class="link" data-action="talk-reset">Start again</button>
+      </div>
+      <p class="muted small">This assumes you’ve had your savings for a full lunar year. You can change anything on the next screens.</p>
+    </div>`;
+  }
+  async function talkApply(next) {
+    if (!heard) return;
+    const before = { code: cur(), owed: owed() };
+    applyFacts(state, heard);
+    if (before.code !== cur() && state.cart.length) rescaleGiving(before);
+    state.welcomed = true;
+    heard = null;
+    save(); hydrate();
+    $('#talk-result').innerHTML = '';
+    if (next === 'owe') { go('owe'); toast('Filled in from what you said. Check each part.', 3500); return; }
+    go('cart');
+    toast('Finding campaigns for you…', 6000);
+    await suggest();
+  }
+
   // ---------- misc ----------
   let toastTimer;
   function toast(msg, ms) {
@@ -1369,6 +1519,7 @@
     save();
   }
   hydrate();
+  initTalk();
   applyHide();
   // Coming back with a plan: open tonight's list during the nights, or your progress otherwise.
   if (!location.hash && state.cart.length && state.welcomed) {

@@ -496,3 +496,27 @@ body { background-color: #FBFAF5; }
 .bb .bw { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; min-height: 0; }
 .bb .bw i { width: 100%; }
 body.is-family .progress { display: none; }
+
+/* Just tell Adā */
+.welcome-ctas { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.talk-cta { display: inline-flex; align-items: center; gap: 8px; }
+.talk-cta svg, .mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.talk { border: 1.5px solid var(--gold-soft, #F6EBD0); background: linear-gradient(180deg, #FFFDF8, #fff); }
+.talk-head h2 { margin-bottom: 4px; }
+.talk-box { position: relative; margin: 12px 0 10px; }
+.talk-box textarea { width: 100%; min-height: 96px; padding: 14px 64px 14px 14px; border: 1px solid var(--line); border-radius: 14px; font: inherit; line-height: 1.5; resize: vertical; background: #fff; }
+.talk-box textarea:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+.mic { position: absolute; right: 10px; top: 10px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--green); color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 2px 8px rgba(74,165,103,.35); }
+.mic.on { background: #C2410C; animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 0%,100% { box-shadow: 0 0 0 0 rgba(194,65,12,.45); } 50% { box-shadow: 0 0 0 10px rgba(194,65,12,0); } }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
+.talk-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.heard { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.heard h3 { font-size: 17px; margin: 6px 0 8px; }
+.heard-list, .owe-mini { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 2px; }
+.heard-list li { display: grid; grid-template-columns: minmax(120px, 40%) 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.heard-list .hl { color: var(--muted); font-size: 14px; }
+.heard-list .hv { font-weight: 600; }
+.owe-mini li { display: flex; justify-content: space-between; padding: 6px 0; }
+.owe-mini li.tot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; font-size: 17px; }
+.heard.empty p { margin: 0; }

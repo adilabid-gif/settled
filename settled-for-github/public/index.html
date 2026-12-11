@@ -66,10 +66,21 @@
           <li><b>Give night by night</b><span>A short list for each of the last 10 nights, with reminders.</span></li>
         </ol>
         <p class="welcome-meta"><span>About 5 minutes</span><span>No account</span><span>Private to this device</span></p>
-        <button class="btn primary big" data-action="welcome">Let’s start</button>
+        <div class="welcome-ctas"><button class="btn primary big" data-action="welcome">Let’s start</button>
+          <button class="btn big talk-cta" data-action="talk-open"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Or just tell Adā</button></div>
       </div>
       <div id="start-body">
       <div id="start-status"></div>
+      <div class="card talk" id="talk">
+        <div class="talk-head"><h2>Just tell Adā</h2>
+          <p class="muted small">Say what you have and who you pay for, in your own words. Adā fills in the answers for you to check, works out what you owe and picks campaigns.</p></div>
+        <div class="talk-box">
+          <textarea id="talk-text" rows="3" aria-label="Tell Adā in your own words" placeholder="For example: I have 2 lakh in the bank and 3 tolas of 22 karat gold. We’re 6 people. I missed 4 fasts when I was sick."></textarea>
+          <button class="mic" data-action="mic" aria-label="Speak" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        </div>
+        <div class="talk-actions"><button class="btn primary" data-action="talk-go">Work it out</button><span class="muted small" id="talk-hint"></span></div>
+        <div id="talk-result" aria-live="polite"></div>
+      </div>
       <div class="hero art">
         <div class="hero-lanterns"><svg class="lanterns" viewBox="0 0 160 170" aria-hidden="true"><g transform="translate(30 0)"><g class="sw"><line x1="0" y1="0" x2="0" y2="34" stroke="#C9A24D" stroke-width="1.2"/>
 <g transform="translate(0 34) scale(0.8)"><circle cx="0" cy="2" r="3" fill="none" stroke="#C9A24D" stroke-width="1.5"/>
@@ -354,6 +365,7 @@
 
   <script src="rules.js"></script>
   <script src="planner.js"></script>
+  <script src="listen.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,18 @@
+const assert = require('assert');
+const L = require('../public/listen.js');
+const get = (t) => L.clean(L.parse(t));
+let f = get("I have 2 lakh in the bank and 3 tolas of 22 karat gold that my wife wears, we're 6 people, and I missed 4 fasts when I was sick");
+assert.strictEqual(f.currency, 'PKR'); assert.strictEqual(f.cash, 200000); assert.strictEqual(f.people, 6);
+assert.deepStrictEqual(f.gold, [{ qty: 3, unit: 'tola', karat: 22, worn: true }]); assert.deepStrictEqual(f.fasts, [{ days: 4, reason: 'temporary' }]);
+f = get('About £12,500 in savings, I owe £2,000 on my credit card, shares worth 8k. Family of four. Odd nights please');
+assert.strictEqual(f.currency, 'GBP'); assert.strictEqual(f.cash, 12500); assert.strictEqual(f.debtsDueNow, 2000); assert.strictEqual(f.shares, 8000); assert.strictEqual(f.people, 4); assert.strictEqual(f.mode, 'odd');
+f = get("I've got fifty thousand dollars in my account and twenty five thousand in my 401k, me my wife and 3 kids, hanafi");
+assert.strictEqual(f.cash, 50000); assert.strictEqual(f.retirement, 25000); assert.strictEqual(f.people, 5); assert.strictEqual(f.school, 'hanafi');
+f = get('Two and a half lakh rupees cash, 10 grams 24k gold, missed 10 fasts last ramadan and didn\'t make them up');
+assert.strictEqual(f.cash, 250000); assert.strictEqual(f.gold[0].karat, 24); assert.strictEqual(f.fasts[0].reason, 'delayed');
+f = get('my mother is old and cannot fast, she missed 30 fasts');
+assert.strictEqual(f.fasts[0].reason, 'permanent');
+f = get('I have 80,000 rupees saved and business stock worth 3 lakh');
+assert.strictEqual(f.cash, 80000); assert.strictEqual(f.businessStock, 300000);
+assert.ok(L.isEmpty(get('hello there')));
+console.log('listen tests passed');
