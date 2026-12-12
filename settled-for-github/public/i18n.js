@@ -533,6 +533,23 @@
     'Cash': ['النقد', 'نقدی', 'Espèces', 'Nakit'],
     'Shares': ['الأسهم', 'حصص', 'Actions', 'Hisseler'],
     'Debts': ['الديون', 'قرض', 'Dettes', 'Borçlar'],
+    'What should your giving support?': ['ماذا تريد أن يدعم عطاؤك؟', 'آپ کا عطیہ کس کام آئے؟', 'Que doivent soutenir vos dons ?', 'Bağışınız neyi desteklesin?'],
+    'Pick any that matter to you, or none. Ada then finds trusted campaigns for them.': ['اختر ما يهمك، أو لا شيء. ثم تجد Ada حملات موثوقة لها.', 'جو آپ کے لیے اہم ہو چنیں، یا کچھ نہیں۔ پھر Ada ان کے لیے قابلِ اعتماد مہمات ڈھونڈے گی۔', 'Choisissez ce qui compte pour vous, ou rien. Ada trouve ensuite des campagnes de confiance.', 'Sizin için önemli olanları seçin ya da hiçbirini. Ada sonra güvenilir kampanyalar bulur.'],
+    'Where?': ['أين؟', 'کہاں؟', 'Où ?', 'Nerede?'],
+    'Pick campaigns for me': ['اختر لي حملات', 'میرے لیے مہمات چنیں', 'Choisir des campagnes pour moi', 'Benim için kampanya seç'],
+    'I’ll choose myself': ['سأختار بنفسي', 'میں خود چنوں گا/گی', 'Je choisis moi-même', 'Kendim seçeceğim'],
+    'Keep my campaigns': ['أبقِ حملاتي', 'میری مہمات رہنے دیں', 'Garder mes campagnes', 'Kampanyalarımı koru'],
+    'Change and pick again': ['غيّر واختر من جديد', 'بدلیں اور دوبارہ چنیں', 'Modifier et choisir à nouveau', 'Değiştir ve yeniden seç'],
+    'Any cause': ['أي قضية', 'کوئی بھی مقصد', 'Toute cause', 'Herhangi bir alan'],
+    'Anywhere': ['أي مكان', 'کہیں بھی', 'Partout', 'Her yer'],
+    '+ Stocks, pension, business or money owed? Add them here': ['+ أسهم أو معاش أو تجارة أو ديون لك؟ أضفها هنا', '+ حصص، پنشن، کاروبار یا کسی پر قرض؟ یہاں شامل کریں', '+ Actions, retraite, commerce ou argent qu’on vous doit ? Ajoutez-les ici', '+ Hisse, emeklilik, ticaret ya da alacak mı var? Buraya ekleyin'],
+    'Only if you have them. Leave the rest empty.': ['فقط إن كانت لديك. اترك الباقي فارغًا.', 'صرف اگر آپ کے پاس ہوں۔ باقی خالی چھوڑ دیں۔', 'Seulement si vous en avez. Laissez le reste vide.', 'Yalnızca varsa. Gerisini boş bırakın.'],
+    'Today’s value': ['بقيمة اليوم', 'آج کی قیمت', 'Valeur du jour', 'Bugünkü değer'],
+    'Pension, 401(k) or IRA': ['معاش أو 401(k) أو IRA', 'پنشن، 401(k) یا IRA', 'Retraite, 401(k) ou IRA', 'Emeklilik, 401(k) ya da IRA'],
+    'Counted after a 30% withdrawal penalty. You can change this later.': ['يُحتسب بعد غرامة سحب 30%. يمكنك تغيير ذلك لاحقًا.', '30% جرمانے کے بعد شمار ہوتا ہے۔ بعد میں بدل سکتے ہیں۔', 'Compté après une pénalité de retrait de 30 %. Modifiable ensuite.', '%30 çekim cezası düşülerek sayılır. Sonra değiştirebilirsiniz.'],
+    'That you expect back': ['وتتوقع استردادها', 'جو واپس ملنے کی امید ہے', 'Que vous comptez récupérer', 'Geri almayı beklediğiniz'],
+    'Bills, card balance or loan payment due now. Taken off.': ['فواتير أو رصيد بطاقة أو قسط قرض مستحق الآن. يُخصم.', 'بل، کارڈ بیلنس یا قرض کی واجب قسط۔ منہا ہوگا۔', 'Factures, solde de carte ou échéance de prêt dus maintenant. Déduits.', 'Şimdi ödenecek fatura, kart borcu ya da kredi taksiti. Düşülür.'],
+    'Silver, more gold items and other details are under “Change the details” on the next screen.': ['الفضة وقطع الذهب الإضافية وغيرها في «غيّر التفاصيل» في الشاشة التالية.', 'چاندی، مزید سونا اور دیگر تفصیل اگلی اسکرین پر «تفصیل بدلیں» میں ہے۔', 'L’argent, d’autres objets en or et le reste sont dans « Modifier les détails » à l’écran suivant.', 'Gümüş, diğer altınlar ve öteki ayrıntılar sonraki ekranda “Ayrıntıları değiştir” altında.'],
   };
 
   // Words that stay as they are in every language (brand names, currency code).
@@ -640,6 +657,7 @@
     [/^Fast 60 days in a row, once\. In the Hanafi school one Kaffarah covers all (\d+) days\.$/, { ar: 'صيام 60 يومًا متتابعة، مرة واحدة. في المذهب الحنفي تكفي كفارة واحدة عن الأيام الـ$1 كلها.', ur: 'لگاتار 60 روزے، ایک بار۔ حنفی مسلک میں ایک کفارہ تمام $1 دنوں کے لیے کافی ہے۔', fr: 'Jeûner 60 jours d’affilée, une seule fois. Dans l’école hanafite, une Kaffara couvre les $1 jours.', tr: 'Bir kez art arda 60 gün oruç. Hanefî mezhebinde tek kefaret $1 günün hepsine yeter.' }],
     [/^(Cash|Gold|Silver|Crypto|Business stock|Pension|Shares|Money owed to you|Debts) (.+)$/, { ar: '{1} $2', ur: '{1} $2', fr: '{1} $2', tr: '{1} $2' }],
     [/^Kaffarah doesn’t replace these: still make up the (\d+) days before next Ramadan\.$/, { ar: 'الكفارة لا تُغني عن القضاء: ما زال عليك قضاء الأيام الـ$1 قبل رمضان القادم.', ur: 'کفارہ قضا کی جگہ نہیں لیتا: اگلے رمضان سے پہلے $1 روزوں کی قضا پھر بھی کرنی ہے۔', fr: 'La Kaffara ne les remplace pas : rattrapez quand même les $1 jours avant le prochain Ramadan.', tr: 'Kefaret bunların yerini tutmaz: $1 günü yine de gelecek Ramazan’dan önce kaza edin.' }],
+    [/^Picked for: (.+) · (.+)$/, { ar: (m, t) => `مختارة لـ: ${m[1].split(', ').map(t).join('، ')} · ${m[2].split(', ').map(t).join('، ')}`, ur: (m, t) => `ان کے لیے چنی گئیں: ${m[1].split(', ').map(t).join('، ')} · ${m[2].split(', ').map(t).join('، ')}`, fr: (m, t) => `Choisies pour : ${m[1].split(', ').map(t).join(', ')} · ${m[2].split(', ').map(t).join(', ')}`, tr: (m, t) => `Seçim ölçütü: ${m[1].split(', ').map(t).join(', ')} · ${m[2].split(', ').map(t).join(', ')}` }],
     [/^(.+):$/, { ar: '{1}:', ur: '{1}:', fr: '{1} :', tr: '{1}:' }, (m) => !!lookup(m[1])],
   ];
 

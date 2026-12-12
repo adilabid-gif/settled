@@ -21,7 +21,7 @@ Tell one person's story from start to finish on the live app. Record at 1280×80
 
 ## 1:00–2:00 · Your plan (one screen)
 - The total counts up. Tap the **Zakat** tile: "Every number shows its working." Point at the worn-jewellery note (Hanafi counts it). Tap **← My plan**.
-- **Where it goes**: "Ada picked Zakat-verified LaunchGood campaigns for orphans and Palestine. Tap a name to open it. Don't like one? ↻ swaps it."
+- **Where it goes**: Ada asks first: *What should your giving support? Where?* Orphans and Palestine are already ticked from what she said. Add **Emergency relief**, then tap **Pick campaigns for me**. "Ada picked Zakat-verified LaunchGood campaigns for what she cares about. Tap a name to open it. Don't like one? ↻ swaps it, or *Change and pick again*."
 - **When you give**: Every night or Odd nights, and the slider: even → double on odd nights → most on the 27th. The bars move as you slide.
 - "Already given some?" link: "If she gave at her mosque, she adds it and Ada subtracts it."
 - Tap **Save my plan**.

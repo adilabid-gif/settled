@@ -366,9 +366,12 @@
       const list = btn.dataset.kind === 'cause' ? state.prefs.causes : state.prefs.countries;
       const i = list.indexOf(btn.dataset.value);
       if (i >= 0) list.splice(i, 1); else list.push(btn.dataset.value);
-      save(); renderPrefs();
+      save(); if (current() === 'plan') renderPlan(); else renderPrefs();
     }
     else if (a === 'suggest') suggest();
+    else if (a === 'plan-ask') { askOpen = true; renderPlan(); }
+    else if (a === 'plan-ask-close') { askOpen = false; renderPlan(); }
+    else if (a === 'plan-pick') { if (btn.dataset.again) state.cart = []; askOpen = false; autoTried = true; save(); suggest(true); renderPlan(); }
     else if (a === 'add-campaign') addCampaign(btn.dataset.id);
     else if (a === 'remove-item') { state.cart = state.cart.filter((x) => x.id !== btn.dataset.id); save(); if (current() === 'plan') { autoTried = true; renderPlan(); } else { renderCartList(); renderCover(); renderResults(); renderBar(); } }
     else if (a === 'browse-more') browse(false);
@@ -1577,8 +1580,8 @@
     };
     const SHORT = { 'Cash and bank savings': 'Cash', Gold: 'Gold', Silver: 'Silver', Crypto: 'Crypto', 'Business stock for sale': 'Business stock', 'Retirement accounts': 'Pension' };
     const parts = z.lines.map((l) => `<span>${esc(SHORT[l.label] || (/^Shares/.test(l.label) ? 'Shares' : /^Money owed/.test(l.label) ? 'Money owed to you' : l.label))} ${fmt(l.amount)}</span>`)
-      .concat(z.debts ? [`<span>Debts −${fmt(z.debts)}</span>`] : []);
-    if (o.zakat) tiles.push(tile('zakat', o.zakat, `2.5% of the ${fmt(z.net)} you have` + (parts.length > 1 ? `<span class="obreak">${parts.join(' + ')}</span>` : '')));
+    const debtPart = z.debts ? ` − <span>Debts ${fmt(z.debts)}</span>` : '';
+    if (o.zakat) tiles.push(tile('zakat', o.zakat, `2.5% of the ${fmt(z.net)} you have` + (parts.length > 1 || debtPart ? `<span class="obreak">${parts.join(' + ')}${debtPart}</span>` : '')));
     else if (state.applies.wealth === 'yes' && z.gross > 0) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.zakat}</span><span class="olabel">Zakat</span><span class="oamt">Nothing due</span><span class="oline">What you have is below the nisab (the minimum)</span></a>`);
     if (o.fitr) tiles.push(tile('fitr', o.fitr, `${fr.people} ${fr.people === 1 ? 'person' : 'people'} × ${fmt(fr.perPerson)}`, ' <span class="due-tag">Before Eid</span>'));
     if (o.fidya) tiles.push(tile('fidya', o.fidya, 'One meal for each day you can’t make up'));
@@ -1607,6 +1610,25 @@
     if (broken > 1 && fa.kaffarahDays === 1) return `Fast 60 days in a row, once. In the Hanafi school one Kaffarah covers all ${broken} days.`;
     return 'Fast 60 days in a row.';
   }
+  // Before Ada picks campaigns, the donor says what to support and where.
+  let askOpen = false;
+  function pickedFor() {
+    const c = state.prefs.causes.map((k) => P.CAUSES[k] || k);
+    const w = state.prefs.countries.map((k) => P.COUNTRY_NAMES[k] || k);
+    return `Picked for: ${c.length ? c.join(', ') : 'Any cause'} · ${w.length ? w.join(', ') : 'Anywhere'}`;
+  }
+  function askHtml(again) {
+    const chip = (kind, k, label, on) => `<button class="chip ${on ? 'on' : ''}" data-action="pref" data-kind="${kind}" data-value="${esc(k)}" aria-pressed="${on}">${esc(label)}</button>`;
+    const places = QUICK_PLACES.concat(state.prefs.countries.filter((c) => !QUICK_PLACES.includes(c)));
+    return `<div class="ask-card">
+      <h3>What should your giving support?</h3>
+      <p class="muted small">Pick any that matter to you, or none. Ada then finds trusted campaigns for them.</p>
+      <div class="chips">${Object.keys(P.CAUSES).map((k) => chip('cause', k, P.CAUSES[k], state.prefs.causes.includes(k))).join('')}</div>
+      <h3>Where?</h3>
+      <div class="chips">${places.map((k) => chip('place', k, P.COUNTRY_NAMES[k] || k, state.prefs.countries.includes(k))).join('')}</div>
+      <div class="done-actions left"><button class="btn primary" data-action="plan-pick" data-again="${again ? '1' : ''}">Pick campaigns for me</button> <a class="btn" href="#cart">I’ll choose myself</a>${again ? ' <button class="link" data-action="plan-ask-close">Keep my campaigns</button>' : ''}</div>
+    </div>`;
+  }
   function renderPlan() {
     const el = $('#plan-body');
     const o = owed();
@@ -1624,8 +1646,8 @@
     }
     const c = cartBy();
     const uncoveredTotal = TYPES.reduce((t, k) => t + Math.max(0, r2(leftBy(false)[k] - c[k])), 0);
-    if (!autoTried && uncoveredTotal > 0.5 && !suggesting) { autoTried = true; suggest(true); }
     const items = state.cart.filter((i) => num(i.amount) > 0);
+    const asking = !suggesting && (askOpen || (!items.length && uncoveredTotal > 0.5));
     const cards = suggesting && !items.length
       ? '<article class="pcard skel"></article><article class="pcard skel"></article><article class="pcard skel"></article>'
       : items.map(planCard).join('');
@@ -1647,8 +1669,9 @@
       </div>
       <div class="band where-band">
         <div class="band-head reveal"><div><h2>Where it goes</h2><p class="muted small">Zakat and Zakat al-Fitr only go to Zakat-verified campaigns. Tap a name to see it on LaunchGood.</p></div>${coverage}</div>
-        <div class="carousel" tabindex="0" aria-label="Campaigns in your plan">${cards}
+        ${asking ? askHtml(items.length > 0) : `<div class="carousel" tabindex="0" aria-label="Campaigns in your plan">${cards}
           <a class="pcard addcard" href="#cart"><span aria-hidden="true">＋</span><b>Add or browse campaigns</b><span class="muted small">Choose your own, or change amounts</span></a></div>
+          ${items.length && !suggesting ? `<p class="picked-for muted small"><span>${esc(pickedFor())}</span> <button class="link" data-action="plan-ask">Change and pick again</button></p>` : ''}`}
         ${suggesting ? '<p class="muted small">Ada is picking campaigns for you…</p>' : ''}
       </div>
       <div class="band when-band">

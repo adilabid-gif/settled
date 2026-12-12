@@ -742,3 +742,13 @@ html[dir="rtl"] .a, html[dir="rtl"] .amt, html[dir="rtl"] .raised b, html[dir="r
 @media (max-width: 400px) { .boost-bars { gap: 3px; } .bb .bv { font-size: 9px; } }
 html[dir="rtl"] .bb .bv { direction: ltr; unicode-bidi: isolate; }
 .bb .bw { flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }
+
+/* ask causes and places before picking campaigns */
+.ask-card { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 20px; display: grid; gap: 10px; }
+.ask-card h3 { margin: 4px 0 0; font-size: 17px; }
+.ask-card .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-card .chip.on { background: var(--ink-2); color: #fff; border-color: var(--ink-2); }
+.picked-for { margin: 8px 0 0; }
+/* quick form: optional extra wealth */
+.more-wealth .field > span .muted { display: block; font-weight: 400; }
+.more-wealth .more-grid { margin-top: 8px; }
