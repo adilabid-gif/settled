@@ -34,6 +34,8 @@ A welcome screen, then one guided flow in six steps. Or **just tell Ada**: speak
 
 **Family Fitr**: on Done, list who pays for how many and share one link. Family members open it with no account and see their share.
 
+**Five languages**: English, العربية, اردو, Français and Türkçe, picked from the top bar (Ada starts in the phone's language). Arabic and Urdu switch the whole layout to right-to-left. Religious terms use common local forms (for example زکوٰۃ, صدقۂ فطر, فدیہ, کفارہ in Urdu; Zekât, Fitre, Fidye, Kefaret in Turkish). The Qur'an is shown in Arabic with its reference; the English rendering (Pickthall) appears only in English. Translations are first drafts to be checked by native speakers, and the “just tell Ada” reader understands English only for now.
+
 **Hide amounts**: one tap in the top bar hides every figure, for using Ada around others.
 
 Private by default: everything stays in the browser (localStorage). No account.
@@ -85,6 +87,8 @@ public/app.js        UI logic
 public/rules.js      calculation engine (pure functions)
 public/planner.js    campaign suggestions and night schedule (pure functions)
 public/styles.css    styles (follows DESIGN.md)
+public/i18n.js       languages: Arabic, Urdu, French, Turkish, and right-to-left layout
+public/listen.js     the built-in reader for “just tell Ada”
 DESIGN.md            colours, type, components and voice
 public/sample-campaigns.json
 test/rules.test.js   engine tests

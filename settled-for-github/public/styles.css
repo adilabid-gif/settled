@@ -675,3 +675,70 @@ body.is-detail .bar #bar-back { font-weight: 600; }
   .hero-copy .lede { font-size: 16px; line-height: 24px; margin-top: 12px; }
   .trust { margin-top: 16px; }
 }
+
+/* ---------- languages ---------- */
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.lang-pick { position: relative; display: inline-flex; align-items: center; }
+.lang-pick svg { position: absolute; inset-inline-start: 9px; width: 14px; height: 14px; fill: none; stroke: var(--ink-2); stroke-width: 1.6; pointer-events: none; }
+.lang-pick select { width: auto; min-height: 0; font: 600 12px/16px var(--font); color: var(--ink-2); border: 1px solid #A3A3A3; border-radius: 9999px; padding: 4px 26px 4px 28px; background-color: var(--bg); background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%; background-size: 4px 4px; cursor: pointer; }
+.lang-pick select:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+/* Outside English, show the Qur'an in Arabic with its reference; the English rendering is hidden. */
+body.not-en .verse-en { display: none; }
+body.not-en .hero-verse .en { display: block; }
+
+/* Arabic and Urdu fonts */
+html[lang="ar"] { --font: 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+html[lang="ur"] { --font: 'Noto Naskh Arabic', 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, Tahoma, sans-serif; }
+html[dir="rtl"] body { line-height: 1.7; }
+html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3 { line-height: 1.45; }
+html[lang="ur"] body { line-height: 1.9; }
+html[dir="rtl"] .btn, html[dir="rtl"] .chip, html[dir="rtl"] .seg button, html[dir="rtl"] .link, html[dir="rtl"] .privacy-chip { line-height: 1.5; }
+/* letter spacing and capitals break Arabic letter joining */
+html[dir="rtl"] * { letter-spacing: 0 !important; }
+
+/* right-to-left layout fixes */
+html[dir="rtl"] select { padding-right: 14px; padding-left: 36px; background-position: 15px 50%, 20px 50%; }
+html[dir="rtl"] .lang-pick select { padding: 4px 28px 4px 26px; background-position: 9px 50%, 13px 50%; }
+html[dir="rtl"] .money input { padding-left: 0; padding-right: 4px; }
+html[dir="rtl"] .nisab-opt, html[dir="rtl"] .mode button, html[dir="rtl"] .sum-grid, html[dir="rtl"] .welcome, html[dir="rtl"] .next-step, html[dir="rtl"] .hero-copy .hero-verse { text-align: right; }
+html[dir="rtl"] .left-row .amt { text-align: left; }
+html[dir="rtl"] .values summary::after { float: left; }
+html[dir="rtl"] .next-step span { margin-right: 0; margin-left: 6px; }
+html[dir="rtl"] .next-list { padding-left: 0; padding-right: 20px; }
+html[dir="rtl"] .swap-note ul { padding-left: 0; padding-right: 18px; }
+html[dir="rtl"] .due-tag { margin-left: 0; margin-right: 4px; }
+html[dir="rtl"] .camp-link .ext { margin-left: 0; margin-right: 5px; transform: scaleX(-1); }
+html[dir="rtl"] .hero-verse { padding-left: 0; padding-right: 12px; border-left: 0; border-right: 3px solid var(--gold); }
+html[dir="rtl"] .hero-copy .hero-verse { border: 0; padding: 0; justify-items: start; }
+html[dir="rtl"] .mic { right: auto; left: 10px; }
+html[dir="rtl"] .talk-panel .mic { right: auto; left: 12px; }
+html[dir="rtl"] .talk-panel textarea { padding-right: 14px; padding-left: 76px; }
+html[dir="rtl"] .ptype { left: auto; right: 12px; }
+html[dir="rtl"] .bar { padding: 10px 14px 10px 10px; }
+html[dir="rtl"] .hero.art .hero-text h1 { padding-right: 0; padding-left: 70px; }
+html[dir="rtl"] .hero-copy .eyebrow { padding-right: 0; padding-left: 56px; }
+html[dir="rtl"] .moon { right: auto; left: max(24px, calc(50vw - 560px)); transform: scaleX(-1) rotate(-20deg); box-shadow: -18px 10px 0 0 #F3E7C4; }
+html[dir="rtl"] .hero-lamps { left: auto; right: max(8px, calc(50vw - 600px)); }
+html[dir="rtl"] .hero-lanterns { right: auto; left: 24px; }
+@media (max-width: 640px) {
+  html[dir="rtl"] .moon { left: 18px; right: auto; }
+  html[dir="rtl"] .hero-copy .eyebrow { padding-left: 56px; }
+}
+/* amounts and numbers keep their own direction inside Arabic and Urdu text */
+html[dir="rtl"] .a, html[dir="rtl"] .amt, html[dir="rtl"] .raised b, html[dir="rtl"] input[type="number"], html[dir="rtl"] input[inputmode] { unicode-bidi: plaintext; }
+.carousel { position: relative; }
+
+/* quick form Kaffarah choice and Zakat tile breakdown */
+.q-kaff { display: grid; gap: 8px; }
+.q-kaff .seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.q-kaff .seg button { flex: 1 1 140px; padding: 8px 12px; }
+.q-kaff .seg button[aria-pressed="true"] { background: var(--ink-2); color: #fff; border-color: var(--ink-2); }
+.obreak { display: block; margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--muted); }
+
+/* amount on each giving-night bar */
+.boost-bars { height: 92px; }
+.bb .bv { font-size: 10px; line-height: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bb.n27 .bv { color: #8A5A00; }
+@media (max-width: 400px) { .boost-bars { gap: 3px; } .bb .bv { font-size: 9px; } }
+html[dir="rtl"] .bb .bv { direction: ltr; unicode-bidi: isolate; }
+.bb .bw { flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }

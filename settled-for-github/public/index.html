@@ -17,7 +17,7 @@
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15"/><path d="M10 16.5l4 4 8-9"/></svg></span>
       <span class="brand-name">Ada</span>
     </a>
-    <div class="top-actions"><button class="privacy-chip" id="hide-btn" data-action="hide" aria-pressed="false">Hide amounts</button></div>
+    <div class="top-actions"><label class="lang-pick" translate="no"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><select id="lang-select" aria-label="Language · اللغة · زبان · Langue · Dil"><option value="en">English</option></select></label><button class="privacy-chip" id="hide-btn" data-action="hide" aria-pressed="false">Hide amounts</button></div>
   </header>
 
   <nav class="progress" aria-label="Steps">
@@ -56,20 +56,20 @@
             <span class="eyebrow">Ramadan 1448 · Zakat · Zakat al-Fitr · missed fasts</span>
             <h1>Tell Ada what you have.<br /><em>Ada does the rest.</em></h1>
             <p class="lede">Ada works out what you owe, picks trusted LaunchGood campaigns, and spreads your giving over the last 10 nights.</p>
-            <p class="hero-verse"><span class="ar" lang="ar" dir="rtl">يُرِيدُ ٱللَّهُ بِكُمُ ٱلْيُسْرَ</span><span class="en">“Allah desireth for you ease.” Al-Baqarah 2:185</span></p>
+            <p class="hero-verse"><span class="ar" lang="ar" dir="rtl">يُرِيدُ ٱللَّهُ بِكُمُ ٱلْيُسْرَ</span><span class="en"><span class="verse-en" translate="no">“Allah desireth for you ease.”</span> <span class="verse-ref">Al-Baqarah 2:185</span></span></p>
             <ul class="trust"><li>About a minute</li><li>No account</li><li>Stays on this phone</li></ul>
           </div>
           <div class="talk-panel reveal d1" id="talk">
             <div id="start-status"></div>
             <label class="talk-label" for="talk-text">Say it in your own words</label>
             <div class="talk-box">
-              <textarea id="talk-text" rows="4" placeholder="For example: I have 2 lakh in the bank and 3 tolas of 22 karat gold. We’re 6 people. I missed 4 fasts when I was sick."></textarea>
+              <textarea id="talk-text" rows="4" dir="ltr" placeholder="For example: I have 2 lakh in the bank and 3 tolas of 22 karat gold. We’re 6 people. I missed 4 fasts when I was sick."></textarea>
               <button class="mic" data-action="mic" aria-label="Speak" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
             </div>
             <div class="examples" aria-label="Examples you can tap">
-              <button class="chip" data-action="example" data-text="I have 5 lakh in the bank. We are 5 people.">5 lakh in the bank, 5 of us</button>
-              <button class="chip" data-action="example" data-text="About £12,000 in savings and 20 grams of 22 karat gold. Family of four.">£12k savings + gold</button>
-              <button class="chip" data-action="example" data-text="$40,000 in my account, $8,000 in shares. Just me. I missed 3 fasts when I was sick.">$40k, missed 3 fasts</button>
+              <button class="chip" data-action="example" data-text="I have 5 lakh in the bank. We are 5 people." translate="no" lang="en" dir="ltr">5 lakh in the bank, 5 of us</button>
+              <button class="chip" data-action="example" data-text="About £12,000 in savings and 20 grams of 22 karat gold. Family of four." translate="no" lang="en" dir="ltr">£12k savings + gold</button>
+              <button class="chip" data-action="example" data-text="$40,000 in my account, $8,000 in shares. Just me. I missed 3 fasts when I was sick." translate="no" lang="en" dir="ltr">$40k, missed 3 fasts</button>
             </div>
             <div class="talk-actions"><button class="btn primary big" data-action="talk-go">Work it out</button><span class="small" id="talk-hint"></span></div>
             <div id="talk-result" aria-live="polite"></div>
@@ -106,6 +106,13 @@
             <label for="q-fast-days"><b>Missed fasts</b><span class="muted small">From this Ramadan or last. 0 if none.</span></label>
             <div class="qrow"><input id="q-fast-days" inputmode="numeric" placeholder="0" aria-label="How many fasts" />
               <select id="q-fast-reason" aria-label="Why"></select></div>
+            <div id="q-kaff" class="q-kaff" hidden>
+              <span class="muted small">Breaking a fast on purpose needs Kaffarah: fasting 60 days in a row. Can you?</span>
+              <div class="seg" role="group" aria-label="Kaffarah">
+                <button type="button" data-action="q-kaff" data-v="fast" aria-pressed="true">Yes, I’ll fast 60 days</button>
+                <button type="button" data-action="q-kaff" data-v="feed" aria-pressed="false">No, I’ll feed 60 people</button>
+              </div>
+            </div>
           </div>
         </div>
         <details class="more-opts">
@@ -350,6 +357,7 @@
   <script src="rules.js"></script>
   <script src="planner.js"></script>
   <script src="listen.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

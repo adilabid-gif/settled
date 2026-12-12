@@ -42,4 +42,6 @@ Tell one person's story from start to finish on the live app. Record at 1280×80
 ---
 
 ### Numbers (USD defaults)
-Gold $120.11/g, silver $1.43/g, Fitr $10, Fidya $15. Aisha: $12,000 + 40 g × 18/24 × $120.11 ($3,603.30) + 401(k) after 30% penalty ($14,000) − $1,500 debts = $28,103.30 × 2.5% = **$702.58**. Fitr 4 × $10 = **$40**.
+Gold $120.11/g, silver $1.43/g, Fitr $10, Fidya $15. Aisha: $12,000 + 40 g × 18/24 × $120.11 ($3,603.30) + 401(k) after 30% penalty ($14,000) − $1,500 debts = $28,103.30 × 2.5% = **$702.58**. Fitr 4 × $10 = **$40**. Prices are Ada's defaults, labelled "price as of 10 Dec 2026" on the What I owe screen.
+
+If a judge asks about the 401(k): the working says "Counted after withdrawal penalty. Some scholars count the full value." Tap **Count the full value** and Zakat becomes **$852.58** ($28,103.30 + $6,000 = $34,103.30 × 2.5%). If they ask about worn gold: non-Hanafi schools leave it out, which gives **$612.50**.

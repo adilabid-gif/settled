@@ -20,7 +20,9 @@
     const whole = code === 'PKR';
     const v = Number(n) || 0;
     const s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
-    return (v < 0 ? '−' : '') + (c.sym === 'Rs' ? 'Rs ' : c.sym) + s;
+    const out = (v < 0 ? '−' : '') + (c.sym === 'Rs' ? 'Rs ' : c.sym) + s;
+    // In Arabic and Urdu, keep the symbol and number together, left to right.
+    return document.documentElement.dir === 'rtl' ? `\u2066${out}\u2069` : out;
   }
   const fmt = (n) => (state && state.hideAmounts ? '••••' : fmtIn(n, cur()));
   function applyHide() {
@@ -33,7 +35,7 @@
     const v = (num(amount) / C().rate) * CURRENCIES[code].rate;
     if (!(v >= 1)) return '';
     const unit = v >= 1000 ? 10 : 1;
-    return 'about ' + fmtIn(Math.round(v / unit) * unit, code).replace(/\.00$/, '');
+    return 'about ' + fmtIn(Math.round(v / unit) * unit, code).replace(/\.00(\u2069?)$/, '$1');
   }
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v) => {
@@ -51,12 +53,16 @@
   }
   // Link a campaign's name to its LaunchGood page (opens in a new tab).
   function campLink(c) {
-    return `<a class="t camp-link" href="${esc(safeLink(c.url))}" target="_blank" rel="noopener" title="Open on LaunchGood">${esc(c.title)}<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L6 10M11 9v4H3V5h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">(opens LaunchGood in a new tab)</span></a>`;
+    return `<a class="t camp-link" translate="no" href="${esc(safeLink(c.url))}" target="_blank" rel="noopener" title="Open on LaunchGood">${esc(c.title)}<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L6 10M11 9v4H3V5h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">(opens LaunchGood in a new tab)</span></a>`;
   }
 
   const STORE_KEY = 'settled.v2';
   const SETTINGS_VERSION = '2026-12-10';
+  const PRICES_DATE = '10 Dec 2026'; // the day the default gold and silver prices were set
   const TYPES = ['zakat', 'fitr', 'fidya', 'kaffarah'];
+  const I18N = window.AdaI18n;
+  const loc = () => (I18N ? I18N.locale() : 'en-GB');
+  const tx = (s) => (I18N ? I18N.t(s) : s);
   const LABEL = { zakat: 'Zakat', fitr: 'Zakat al-Fitr', fidya: 'Fidya', kaffarah: 'Kaffarah', sadaqah: 'Sadaqah' };
   const STEPS = ['start', 'owe', 'given', 'cart', 'schedule', 'done'];
   // Three steps the donor sees: Tell Ada -> Your plan -> Give. The detail screens belong to "Your plan".
@@ -302,6 +308,7 @@
   });
   document.addEventListener('change', (e) => {
     const el = e.target;
+    if (el.id === 'q-fast-reason' || el.dataset.path === 'settings.school') syncKaff();
     if (el.tagName === 'SELECT' && el.dataset.path) { el.dispatchEvent(new Event('input', { bubbles: true })); return; }
     if (el.type === 'checkbox' && (el.dataset.path || el.dataset.gold !== undefined)) { el.dispatchEvent(new Event('input', { bubbles: true })); return; }
     if (el.dataset.cartAmount !== undefined) {
@@ -324,6 +331,7 @@
     if (a === 'next') { if (current() === 'plan') savePlan(); else go('plan'); }
     else if (a === 'back') go('plan');
     else if (a === 'quick-go') quickGo();
+    else if (a === 'q-kaff') { state.fasts.cannotFast60 = btn.dataset.v === 'feed'; save(); syncKaff(); }
     else if (a === 'example') { $('#talk-text').value = btn.dataset.text; talkGo(); }
     else if (a === 'swap-item') swapItem(btn.dataset.id, btn);
     else if (a === 'save-plan') savePlan();
@@ -334,6 +342,7 @@
     }
     else if (a === 'add-gold') { state.zakat.goldItems.push({ grams: '', karat: '22', worn: true }); save(); renderGoldList(); renderOwe(false); }
     else if (a === 'remove-gold') { state.zakat.goldItems.splice(Number(btn.closest('[data-index]').dataset.index), 1); save(); renderGoldList(); renderOwe(false); renderBar(); }
+    else if (a === 'ret-full' || a === 'ret-after') { state.zakat.retirementMethod = a === 'ret-full' ? 'full' : 'accessible'; save(); renderOwe(true); renderBar(); }
     else if (a === 'jewellery') { state.zakat.jewelleryRule = state.zakat.jewelleryRule === 'cautious' ? 'school' : 'cautious'; save(); renderOwe(false); renderBar(); }
     else if (a === 'nisab') { state.settings.nisabBasis = btn.dataset.basis; state.touched.nisabBasis = true; save(); renderOwe(false); renderBar(); }
     else if (a === 'add-fast') {
@@ -411,6 +420,14 @@
 
   // ---------- 1. start ----------
   function renderPeople() { $$('.people-out').forEach((o) => { o.textContent = Number(state.fitr.people) || 0; }); }
+  // Quick form: when a fast was broken on purpose, ask right there: fast 60 days (the default) or feed 60 people.
+  function syncKaff() {
+    const box = $('#q-kaff'); if (!box) return;
+    const reason = $('#q-fast-reason').value;
+    const sch = state.settings.school;
+    box.hidden = !(reason === 'intercourse' || (reason === 'ateDeliberately' && sch !== 'shafii' && sch !== 'hanbali'));
+    $$('#q-kaff [data-action="q-kaff"]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === 'feed') === !!state.fasts.cannotFast60)));
+  }
   function renderStart() {
     const st = $('#start-status');
     st.innerHTML = state.cart.length ? `<div class="welcome-back"><span>Welcome back. Your plan is saved.</span><a class="btn small primary" href="#plan">Open my plan</a></div>` : '';
@@ -421,6 +438,7 @@
     const fg = state.fasts.groups[0];
     if (fg && document.activeElement !== $('#q-fast-days')) { $('#q-fast-days').value = fg.days; sel.value = fg.reason; }
     renderPeople();
+    syncKaff();
   }
   // "Prefer to tap?": the four quick answers become the plan.
   function quickGo() {
@@ -453,6 +471,24 @@
         <button class="icon-btn" data-action="remove-gold" aria-label="Remove this item">✕</button>
       </div>`).join('');
   }
+  // Where a price comes from: Ada's default (with its date) or the one you typed.
+  function priceNote(metal) {
+    const k = metal === 'gold' ? 'goldPerGram' : 'silverPerGram';
+    const p = `${fmt(state.settings[k])}/g`;
+    const name = metal === 'gold' ? 'Gold (24k)' : 'Silver';
+    return state.touched[k] ? `${name} ${p}, your price` : `${name} ${p}, price as of ${PRICES_DATE}`;
+  }
+  // A short note under some lines of the Zakat working.
+  function lineNote(label) {
+    if (label === 'Gold') return `<li class="note">${priceNote('gold')}</li>`;
+    if (label === 'Silver') return `<li class="note">${priceNote('silver')}</li>`;
+    if (label === 'Retirement accounts') {
+      const m = state.zakat.retirementMethod;
+      if (m === 'accessible') return `<li class="note">Counted after withdrawal penalty. Some scholars count the full value. <button class="link" data-action="ret-full">Count the full value</button></li>`;
+      if (m === 'full') return `<li class="note">Counted at full value. Others count only what you could take out after penalty. <button class="link" data-action="ret-after">Count after penalty</button></li>`;
+    }
+    return '';
+  }
   function renderOwe(full) {
     const showZakat = state.applies.wealth !== 'no';
     const showFasts = state.applies.fasts !== 'no';
@@ -476,12 +512,13 @@
     $('#jewellery-note').innerHTML = jn ? `<p class="note-line">${jn}</p>` : '';
     const n = z.nisab;
     $('#nisab-row').innerHTML = [['silver', 'Silver nisab', n.silver, 'Most common, better for the poor'], ['gold', 'Gold nisab', n.gold, 'Higher threshold']].map(([k, t, v, s]) =>
-      `<button class="nisab-opt ${z.basis === k ? 'on' : ''}" data-action="nisab" data-basis="${k}" aria-pressed="${z.basis === k}"><b>${t}: ${fmt(v)}</b>${s}</button>`).join('');
+      `<button class="nisab-opt ${z.basis === k ? 'on' : ''}" data-action="nisab" data-basis="${k}" aria-pressed="${z.basis === k}"><b>${t}: ${fmt(v)}</b>${s}</button>`).join('') +
+      `<p class="muted small price-note"><span>${priceNote('gold')}</span> · <span>${priceNote('silver')}</span></p>`;
     let res;
     if (!z.net && !z.lines.length) res = '<p class="muted">Add what you own above to see your Zakat.</p>';
     else if (!z.meetsNisab) res = `<div class="big">No Zakat due</div><p class="muted small">What you own (${fmt(z.net)}) is below the nisab of ${fmt(z.threshold)}.</p>`;
     else res = `<div class="big">${fmt(z.due)}</div><p class="muted small">2.5% of ${fmt(z.net)}</p>`;
-    const lines = z.lines.map((l) => `<li><span>${esc(l.label)}</span><span>${fmt(l.amount)}</span></li>`)
+    const lines = z.lines.map((l) => `<li><span>${esc(l.label)}</span><span>${fmt(l.amount)}</span></li>` + lineNote(l.label))
       .concat(z.debts ? [`<li><span>Minus debts due now</span><span>−${fmt(z.debts)}</span></li>`] : [])
       .concat(z.notes.filter((t) => !/Enter today/.test(t)).map((t) => `<li class="note">${esc(t)}</li>`));
     $('#zakat-result').innerHTML = res + (lines.length ? `<ul>${lines.join('')}</ul>` : '');
@@ -536,7 +573,7 @@
     const el = $('#fitr-countdown');
     if (!eid) { el.textContent = ''; return; }
     const days = Math.round((eid - today()) / 86400000);
-    const when = eid.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const when = eid.toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' });
     el.innerHTML = days > 0
       ? `<b>${days} day${days === 1 ? '' : 's'} until Eid</b> (expected ${esc(when)}). Give it before the Eid prayer.`
       : days === 0 ? '<b>Eid is expected today.</b> Give it before the Eid prayer.' : `Eid (${esc(when)}) has passed.`;
@@ -653,7 +690,7 @@
       const allowed = allowedTypes(i.campaign);
       if (!allowed.includes(i.type)) allowed.unshift(i.type);
       return `<div class="cart-item">
-        <div>${campLink(i.campaign)}<div class="o">${esc(i.campaign.org)}</div>${i.why ? `<div class="why">${esc(i.why)}</div>` : ''}</div>
+        <div>${campLink(i.campaign)}<div class="o" translate="no">${esc(i.campaign.org)}</div>${i.why ? `<div class="why">${esc(i.why)}</div>` : ''}</div>
         <select data-cart-type="${esc(i.id)}" aria-label="Counts as">${allowed.map((t) => `<option value="${t}" ${t === i.type ? 'selected' : ''}>${LABEL[t]}</option>`).join('')}</select>
         <div class="money"><span class="sym">${esc(C().sym)}</span><input inputmode="decimal" data-cart-amount="${esc(i.id)}" value="${esc(fmtAmt(num(i.amount)))}" aria-label="Amount" /></div>
         <button class="icon-btn" data-action="remove-item" data-id="${esc(i.id)}" aria-label="Remove from cart">✕</button>
@@ -717,7 +754,7 @@
     return `<article class="camp ${inCart ? 'in' : ''}">
       <div class="img" ${img ? `style="background-image:url('${esc(img)}')"` : ''} role="img" aria-label=""></div>
       <div class="body">
-        <div class="org">${esc(c.org)}</div>
+        <div class="org" translate="no">${esc(c.org)}</div>
         ${campLink(c)}
         ${c.goal ? `<div class="bar-track"><i style="width:${pct}%"></i></div><div class="raised"><b>${esc(R.fmt(c.raised, c.currency))}</b> raised of ${esc(R.fmt(c.goal, c.currency))}</div>` : ''}
         ${c.zakatVerified ? '<div class="zv">Zakat-verified</div>' : ''}
@@ -784,7 +821,7 @@
     const d = new Date(start); d.setDate(d.getDate() + n - 2); // night n begins the evening before fast n
     return d;
   }
-  const dayLabel = (d) => (d ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+  const dayLabel = (d) => (d ? d.toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' }) : '');
   // The giving night we are in now: after midnight still counts as the night before.
   function nightNow() {
     const t = new Date(); if (t.getHours() < 5) t.setDate(t.getDate() - 1);
@@ -893,7 +930,7 @@
     if (mode !== 'now') {
       const { map } = planStats();
       const tn = nightNow();
-      $('#schedule-list').innerHTML = notes + `<p class="muted small how">Each night: tap <b>Give</b>, give on LaunchGood, then come back and tap <b>Done</b>. One or two gifts a night.</p>` +
+      $('#schedule-list').innerHTML = notes + `<p class="muted small how">Each night: tap Give, give on LaunchGood, then come back and tap Done. One or two gifts a night.</p>` +
         giveNights().filter((n) => map[n].length).map((n) => {
           const total = r2(map[n].reduce((s, g) => s + g.amount, 0));
           const done = map[n].every((g) => given.has(g.key));
@@ -951,7 +988,7 @@
       const hasFitr = map[n].some((g) => g.type === 'fitr');
       const desc = [`Open tonight's list: ${link}`, ''].concat(map[n].map((g) => `${fmt(g.amount)} · ${g.campaign.title} (${LABEL[g.type]}${g.type === 'fitr' ? ', due before Eid' : ''})`)).join('\n');
       lines.push('BEGIN:VEVENT', `UID:settled-night-${n}-${utc}@settled`, `DTSTAMP:${utc}`, `DTSTART:${start}`, `DTEND:${end}`,
-        `SUMMARY:${icsEsc(`Night ${n} tonight: ${k} gift${k > 1 ? 's' : ''}${state.hideAmounts ? '' : ' · ' + fmt(total)}${hasFitr ? ' (incl. Zakat al-Fitr)' : ''}`)}`, `DESCRIPTION:${icsEsc(desc)}`, `URL:${link}`,
+        `SUMMARY:${icsEsc(tx(`Night ${n} tonight: ${k} gift${k > 1 ? 's' : ''}${state.hideAmounts ? '' : ' · ' + fmt(total)}${hasFitr ? ' (incl. Zakat al-Fitr)' : ''}`))}`, `DESCRIPTION:${icsEsc(desc)}`, `URL:${link}`,
         'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(`Night ${n} giving`)}`, 'END:VALARM', 'END:VEVENT');
     });
     // A last check for Zakat al-Fitr, two days before Eid.
@@ -1081,7 +1118,7 @@
       </ol></div>`;
     const verse = `<figure class="verse card">
         <p class="ar" lang="ar" dir="rtl">ٱلَّذِينَ يُنفِقُونَ أَمْوَٰلَهُم بِٱلَّيْلِ وَٱلنَّهَارِ سِرًّا وَعَلَانِيَةً فَلَهُمْ أَجْرُهُمْ عِندَ رَبِّهِمْ وَلَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ</p>
-        <blockquote>“Those who spend their wealth by night and day, by stealth and openly, verily their reward is with their Lord, and no fear shall come upon them neither shall they grieve.”</blockquote>
+        <blockquote class="verse-en" translate="no">“Those who spend their wealth by night and day, by stealth and openly, verily their reward is with their Lord, and no fear shall come upon them neither shall they grieve.”</blockquote>
         <figcaption>Al-Baqarah 2:274</figcaption>
       </figure>`;
     $('#done-body').innerHTML = (settled ? '' : statusCardHtml()) + card + (owed().fitr > 0 ? '<div id="family-card"></div>' : '') + verse + next;
@@ -1111,6 +1148,14 @@
     every: ['The same every night', 'A bit more on odd nights', 'Double on odd nights', 'Most on the 27th'],
     odd: ['The same each night', 'A bit more on the 27th', 'More on the 27th', 'Most on the 27th'],
   };
+  // Short amount for a small label: $174, £1.2k, 7.1k (rupees, no room for "Rs").
+  function shortAmt(v) {
+    if (state.hideAmounts) return '•';
+    const sym = C().sym.length === 1 ? C().sym : '';
+    const n = Number(v) || 0;
+    const t = n >= 1e6 ? `${+(n / 1e6).toFixed(1)}m` : n >= 1000 ? `${+(n / 1000).toFixed(n >= 1e4 ? 0 : 1)}k` : String(Math.round(n));
+    return sym + t;
+  }
   function boostHtml() {
     const mode = state.schedule.mode;
     const lvl = boostLvl();
@@ -1118,7 +1163,7 @@
     const nights = giveNights();
     const tot = nights.map((n) => r2((map[n] || []).reduce((t, g) => t + g.amount, 0)));
     const max = Math.max(1, ...tot);
-    const bars = nights.map((n, i) => `<div class="bb ${n % 2 ? 'odd' : ''} ${n === 27 ? 'n27' : ''}" title="Night ${n}: ${esc(fmt(tot[i]))}"><div class="bw"><i style="height:${Math.max(4, Math.round((tot[i] / max) * 100))}%"></i></div><span>${n}</span></div>`).join('');
+    const bars = nights.map((n, i) => `<div class="bb ${n % 2 ? 'odd' : ''} ${n === 27 ? 'n27' : ''}" title="Night ${n}: ${esc(fmt(tot[i]))}"><div class="bw"><b class="bv">${shortAmt(tot[i])}</b><i style="height:${Math.max(4, Math.round((tot[i] / max) * 78))}%"></i></div><span>${n}</span></div>`).join('');
     return `<div class="boost">
       <label for="boost-range"><b>How to share it out</b> <span class="boost-word">${BOOST_LABELS[mode === 'odd' ? 'odd' : 'every'][lvl]}</span></label>
       <input id="boost-range" type="range" min="0" max="3" step="1" value="${lvl}" data-boost aria-valuetext="${esc(BOOST_LABELS[mode === 'odd' ? 'odd' : 'every'][lvl])}" />
@@ -1194,7 +1239,7 @@
     if (!m) return '';
     const p = place();
     // Show the time in the city's own clock, worked out from its longitude only when it isn't the phone's own place.
-    const t = m.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const t = m.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', hour12: false });
     return `<p class="muted small">Night ${first} (${esc(dayLabel(d))}): Maghrib in ${esc(p.name)} is about <b>${t}</b> on this phone’s clock.</p>`;
   }
 
@@ -1325,9 +1370,9 @@
     const url = appUrl('#family=' + b64u.enc(data));
     const text = `Your Fitr for ${t.people} is ready: ${fmtIn(t.total, cur())} (${fmtIn(t.per, cur())} each). Please give before Eid prayer.`;
     try {
-      if (navigator.share) { await navigator.share({ title: 'Zakat al-Fitr for the family', text, url }); return; }
+      if (navigator.share) { await navigator.share({ title: tx('Zakat al-Fitr for the family'), text: tx(text), url }); return; }
     } catch (e) { if (e && e.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Link copied. Paste it into your family chat.', 3500); }
+    try { await navigator.clipboard.writeText(`${tx(text)}\n${url}`); toast('Link copied. Paste it into your family chat.', 3500); }
     catch (e) { prompt('Copy this link', url); }
   }
   function readFamily() {
@@ -1530,13 +1575,16 @@
         <span class="oline">${line}</span>
         ${given ? `<span class="ogiven">${fmt(Math.min(given, amount))} given</span>` : ''}</a>`;
     };
-    if (o.zakat) tiles.push(tile('zakat', o.zakat, `2.5% of the ${fmt(z.net)} you have`));
+    const SHORT = { 'Cash and bank savings': 'Cash', Gold: 'Gold', Silver: 'Silver', Crypto: 'Crypto', 'Business stock for sale': 'Business stock', 'Retirement accounts': 'Pension' };
+    const parts = z.lines.map((l) => `<span>${esc(SHORT[l.label] || (/^Shares/.test(l.label) ? 'Shares' : /^Money owed/.test(l.label) ? 'Money owed to you' : l.label))} ${fmt(l.amount)}</span>`)
+      .concat(z.debts ? [`<span>Debts −${fmt(z.debts)}</span>`] : []);
+    if (o.zakat) tiles.push(tile('zakat', o.zakat, `2.5% of the ${fmt(z.net)} you have` + (parts.length > 1 ? `<span class="obreak">${parts.join(' + ')}</span>` : '')));
     else if (state.applies.wealth === 'yes' && z.gross > 0) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.zakat}</span><span class="olabel">Zakat</span><span class="oamt">Nothing due</span><span class="oline">What you have is below the nisab (the minimum)</span></a>`);
     if (o.fitr) tiles.push(tile('fitr', o.fitr, `${fr.people} ${fr.people === 1 ? 'person' : 'people'} × ${fmt(fr.perPerson)}`, ' <span class="due-tag">Before Eid</span>'));
     if (o.fidya) tiles.push(tile('fidya', o.fidya, 'One meal for each day you can’t make up'));
     if (o.kaffarah) tiles.push(tile('kaffarah', o.kaffarah, `Feeding 60 people${fa.kaffarahDays > 1 ? ` × ${fa.kaffarahDays}` : ''}, as you can’t fast`));
-    if (fa.kaffarahDays && !state.fasts.cannotFast60) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.kaffarah}</span><span class="olabel">Kaffarah</span><span class="oamt">Nothing to pay</span><span class="oline">Fast 60 days in a row${fa.kaffarahDays > 1 ? ` (× ${fa.kaffarahDays})` : ''}. Can’t? Tap to change.</span></a>`);
-    if (fa.makeUp) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">☪</span><span class="olabel">Make-up fasts</span><span class="oamt">${fa.makeUp} to fast</span><span class="oline">Nothing to pay. Fast them before next Ramadan.</span></a>`);
+    if (fa.kaffarahDays && !state.fasts.cannotFast60) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.kaffarah}</span><span class="olabel">Kaffarah</span><span class="oamt">Nothing to pay</span><span class="oline"><span>${kaffLine(fa)}</span> <span>Can’t? Tap to change.</span></span></a>`);
+    if (fa.makeUp) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">☪</span><span class="olabel">Make-up fasts</span><span class="oamt">${fa.makeUp} to fast</span><span class="oline">${fa.kaffarahDays ? `Kaffarah doesn’t replace these: still make up the ${fa.makeUp} days before next Ramadan.` : 'Nothing to pay. Fast them before next Ramadan.'}</span></a>`);
     return tiles.join('');
   }
   function planCard(i) {
@@ -1546,11 +1594,18 @@
       <div class="pimg" ${img ? `style="background-image:url('${esc(img)}'), linear-gradient(135deg, #1D4B35, #4AA567)"` : ''}><span class="ptype t-${esc(i.type)}">${LABEL[i.type]}</span></div>
       <div class="pbody">
         ${campLink(i.campaign)}
-        <span class="porg">${esc(i.campaign.org || '')}</span>
+        <span class="porg" translate="no">${esc(i.campaign.org || '')}</span>
         <div class="pfoot"><span class="pamt">${fmt(num(i.amount))}${other ? `<small>${esc(other)}</small>` : ''}</span>
           <span class="pacts"><button class="icon-btn" data-action="swap-item" data-id="${esc(i.id)}" aria-label="Swap for another campaign" title="Swap for another campaign">↻</button>
           <button class="icon-btn" data-action="remove-item" data-id="${esc(i.id)}" aria-label="Remove" title="Remove">✕</button></span></div>
       </div></article>`;
+  }
+  // Kaffarah tile wording, by school. Hanafi: one Kaffarah covers several days broken in the same Ramadan.
+  function kaffLine(fa) {
+    const broken = fa.results.filter((r) => r.reason === 'ateDeliberately' || r.reason === 'intercourse').reduce((t, r) => t + r.days, 0);
+    if (fa.kaffarahDays > 1) return `Fast 60 days in a row, once for each of the ${fa.kaffarahDays} days broken. Hanafi scholars say once covers them all.`;
+    if (broken > 1 && fa.kaffarahDays === 1) return `Fast 60 days in a row, once. In the Hanafi school one Kaffarah covers all ${broken} days.`;
+    return 'Fast 60 days in a row.';
   }
   function renderPlan() {
     const el = $('#plan-body');
@@ -1667,6 +1722,7 @@
   }
 
   window.addEventListener('hashchange', route);
+  document.addEventListener('ada:lang', () => route());
   // A converted leftover gift shouldn't cover more than is owed for its type.
   if (state.cart.some((i) => i.fixLeftover)) {
     const left = leftBy(false);
