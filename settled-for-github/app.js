@@ -1,4 +1,4 @@
-/* Settled — front end. One guided flow: Start → What I owe → Already given → Giving cart → When to give → Done.
+/* Ada — front end. One guided flow: Start → What I owe → Already given → Giving cart → When to give → Done.
  * Vanilla JS, no build step. Everything the person enters stays in this browser (localStorage). */
 (function () {
   const R = window.SettledRules;
@@ -20,7 +20,9 @@
     const whole = code === 'PKR';
     const v = Number(n) || 0;
     const s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
-    return (v < 0 ? '−' : '') + (c.sym === 'Rs' ? 'Rs ' : c.sym) + s;
+    const out = (v < 0 ? '−' : '') + (c.sym === 'Rs' ? 'Rs ' : c.sym) + s;
+    // In Arabic and Urdu, keep the symbol and number together, left to right.
+    return document.documentElement.dir === 'rtl' ? `\u2066${out}\u2069` : out;
   }
   const fmt = (n) => (state && state.hideAmounts ? '••••' : fmtIn(n, cur()));
   function applyHide() {
@@ -30,7 +32,10 @@
   // About how much a gift is in a campaign's own currency.
   function inCampaignCurrency(amount, code) {
     if (!code || code === cur() || !CURRENCIES[code] || state.hideAmounts) return '';
-    return 'about ' + fmtIn(Math.round((amount / C().rate) * CURRENCIES[code].rate), code).replace(/\.00$/, '');
+    const v = (num(amount) / C().rate) * CURRENCIES[code].rate;
+    if (!(v >= 1)) return '';
+    const unit = v >= 1000 ? 10 : 1;
+    return 'about ' + fmtIn(Math.round(v / unit) * unit, code).replace(/\.00(\u2069?)$/, '$1');
   }
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v) => {
@@ -38,12 +43,33 @@
     return Number.isFinite(n) && n > 0 ? n : 0;
   };
   const r2 = (n) => Math.round(n * 100) / 100;
+  // Money rounded for the current currency: whole rupees (rounded up so a gift never falls short), else cents.
+  const roundCur = (n, code) => ((code || cur()) === 'PKR' ? Math.ceil(Number(n) - 1e-9) : r2(Number(n)));
+  // Amount shown in an input box: thousands separators, decimals only when needed.
+  function fmtAmt(n, code) {
+    const v = Number(n) || 0;
+    const whole = (code || cur()) === 'PKR' || Number.isInteger(v);
+    return v.toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
+  }
+  // Link a campaign's name to its LaunchGood page (opens in a new tab).
+  function campLink(c) {
+    return `<a class="t camp-link" translate="no" href="${esc(safeLink(c.url))}" target="_blank" rel="noopener" title="Open on LaunchGood">${esc(c.title)}<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L6 10M11 9v4H3V5h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">(opens LaunchGood in a new tab)</span></a>`;
+  }
 
   const STORE_KEY = 'settled.v2';
   const SETTINGS_VERSION = '2026-12-10';
+  const PRICES_DATE = '10 Dec 2026'; // the day the default gold and silver prices were set
   const TYPES = ['zakat', 'fitr', 'fidya', 'kaffarah'];
+  const I18N = window.AdaI18n;
+  const loc = () => (I18N ? I18N.locale() : 'en-GB');
+  const tx = (s) => (I18N ? I18N.t(s) : s);
   const LABEL = { zakat: 'Zakat', fitr: 'Zakat al-Fitr', fidya: 'Fidya', kaffarah: 'Kaffarah', sadaqah: 'Sadaqah' };
   const STEPS = ['start', 'owe', 'given', 'cart', 'schedule', 'done'];
+  // Three steps the donor sees: Tell Ada -> Your plan -> Give. The detail screens belong to "Your plan".
+  const VIEWS = ['start', 'plan', 'owe', 'given', 'cart', 'schedule', 'tonight', 'done'];
+  const FLOW = ['start', 'plan', 'give'];
+  const stepOf = (v) => (v === 'start' ? 0 : v === 'tonight' || v === 'done' ? 2 : v === 'family' ? -1 : 1);
+  const DETAIL = ['owe', 'given', 'cart', 'schedule'];
   const SETTINGS = {
     school: 'unsure', goldPerGram: '120.11', silverPerGram: '1.43', fitrPerPerson: '10', fidyaPerDay: '15',
     nisabBasis: 'silver', ramadanStart: '2027-02-08', eidDate: '2027-03-10', currency: 'USD',
@@ -63,7 +89,10 @@
     payments: [],
     cart: [],
     prefs: { text: '', causes: [], countries: [] },
-    schedule: { mode: 'every', oddBoost: true },
+    schedule: { mode: 'every', oddBoost: true, place: '' },
+    swaps: [],
+    family: { rows: [] },
+    familyGiven: {},
     welcomed: false,
     hideAmounts: false,
   };
@@ -75,6 +104,16 @@
     try {
       const raw = localStorage.getItem(STORE_KEY);
       if (raw) s = deepMerge(s, JSON.parse(raw));
+      else {
+        // First visit: pick the currency from the phone's region (it can be changed).
+        const langs = (navigator.languages || [navigator.language || '']).join(' ');
+        const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '');
+        const code = /-PK\b/i.test(langs) || /Karachi/.test(tz) ? 'PKR'
+          : /-GB\b/i.test(langs) || /London/.test(tz) ? 'GBP'
+          : /-(DE|FR|NL|BE|ES|IT|IE|AT|FI|PT)\b/i.test(langs) || /^Europe\/(Paris|Berlin|Amsterdam|Brussels|Madrid|Rome|Dublin|Vienna|Helsinki|Lisbon)/.test(tz) ? 'EUR' : 'USD';
+        s.settings.currency = code;
+        PRICE_KEYS.forEach((k) => { s.settings[k] = CURRENCIES[code][k]; });
+      }
     } catch (e) { /* storage unavailable: run in memory */ }
     // New default prices and amounts reach people who haven't changed them themselves.
     if (s.settingsVersion !== SETTINGS_VERSION) {
@@ -83,6 +122,15 @@
       s.settingsVersion = SETTINGS_VERSION;
     }
     if (s.schedule.mode === 'nights') s.schedule.mode = 'every';
+    // Cart gifts remember their currency. Older carts didn't: a rupee gift under Rs 100 was almost
+    // certainly a dollar amount left over from before a currency change, so convert it once.
+    const code = CURRENCIES[s.settings.currency] ? s.settings.currency : 'USD';
+    (s.cart || []).forEach((i) => {
+      if (i.cur && i.cur !== code && CURRENCIES[i.cur]) i.amount = roundCur(num(i.amount) * (CURRENCIES[code].rate / CURRENCIES[i.cur].rate), code);
+      else if (!i.cur && code === 'PKR' && num(i.amount) > 0 && num(i.amount) < 100) { i.amount = roundCur(num(i.amount) * CURRENCIES.PKR.rate, code); i.fixLeftover = true; }
+      else if (code === 'PKR') i.amount = roundCur(num(i.amount), code);
+      i.cur = code;
+    });
     return s;
   }
   function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
@@ -153,17 +201,22 @@
   const sum = (o) => r2(TYPES.reduce((s, t) => s + (o[t] || 0), 0));
 
   // ---------- routing ----------
-  function current() { const v = (location.hash || '#start').slice(1); return STEPS.includes(v) || v === 'tonight' ? v : 'start'; }
+  function current() {
+    const v = (location.hash || '#start').slice(1);
+    if (v.startsWith('family=')) return 'family';
+    return VIEWS.includes(v) ? v : 'start';
+  }
   function route() {
     const view = current();
-    const idx = STEPS.indexOf(view);
+    const idx = stepOf(view);
     $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${view}`));
     $$('.progress a').forEach((a) => {
-      const i = STEPS.indexOf(a.dataset.step);
+      const i = FLOW.indexOf(a.dataset.step);
       a.classList.toggle('active', i === idx);
       a.classList.toggle('done', i < idx);
       if (i === idx) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');
     });
+    if (view === 'plan') renderPlan();
     if (view === 'start') renderStart();
     if (view === 'owe') renderOwe(true);
     if (view === 'given') renderGiven();
@@ -171,7 +224,14 @@
     if (view === 'schedule') renderSchedule();
     if (view === 'done') renderDone();
     if (view === 'tonight') renderTonight();
-    document.body.classList.toggle('no-bar', view === 'tonight' || (view === 'start' && !state.welcomed));
+    if (view === 'family') renderFamilyView();
+    if (['plan', 'cart', 'schedule', 'tonight', 'done'].includes(view)) checkClosed();
+    syncSym();
+    document.body.classList.toggle('is-family', view === 'family');
+    document.body.classList.toggle('no-bar', ['start', 'tonight', 'family', 'done'].includes(view));
+    document.body.classList.toggle('is-start', view === 'start');
+    document.body.classList.toggle('is-detail', DETAIL.includes(view));
+    requestAnimationFrame(() => { countUp(); reveal(); });
     renderBar();
     window.scrollTo(0, 0);
   }
@@ -179,19 +239,25 @@
 
   function renderBar() {
     const view = current();
-    const idx = STEPS.indexOf(view);
-    if (idx < 0) return;
-    $('#bar-back').style.visibility = idx === 0 ? 'hidden' : 'visible';
-    const next = $('#bar-next');
-    next.hidden = view === 'done';
-    next.textContent = view === 'schedule' ? 'Finish' : 'Continue';
-    const o = owed();
-    const left = leftBy(true);
+    if (view !== 'plan' && !DETAIL.includes(view)) return;
+    const back = $('#bar-back'); const next = $('#bar-next');
+    const o = owed(); const left = leftBy(true);
+    back.style.visibility = 'visible';
+    next.hidden = false;
+    if (view === 'plan') {
+      back.style.visibility = 'hidden';
+      next.textContent = 'Save my plan';
+      $('#bar-mid').innerHTML = sum(o) ? `Left to give<b>${fmt(sum(left))}</b>` : '';
+      next.disabled = !state.cart.length;
+      return;
+    }
+    next.disabled = false;
+    back.textContent = '← My plan';
+    next.textContent = 'Done';
     let mid = '';
     if (view === 'owe') mid = `You owe<b>${fmt(sum(o))}</b>`;
-    if (view === 'given' || view === 'done') mid = `Left to give<b>${fmt(sum(left))}</b>`;
+    if (view === 'given' || view === 'schedule') mid = `Left to give<b>${fmt(sum(left))}</b>`;
     if (view === 'cart') { const c = cartBy(); mid = `In your cart<b>${fmt(r2(sum(c) + c.sadaqah))}</b>`; }
-    if (view === 'schedule') mid = `Left to give<b>${fmt(sum(left))}</b>`;
     $('#bar-mid').innerHTML = mid;
   }
 
@@ -200,13 +266,15 @@
     const el = e.target;
     if (el.dataset.path) {
       if (el.type === 'radio' && !el.checked) return;
+      const before = el.dataset.path === 'settings.currency' ? { code: cur(), owed: owed() } : null;
       setPath(el.dataset.path, el.type === 'checkbox' ? el.checked : el.value);
       save();
       if (el.dataset.path.startsWith('settings.school')) renderStart();
       if (el.dataset.path === 'settings.currency') {
         PRICE_KEYS.forEach((k) => { state.settings[k] = C()[k]; delete state.touched[k]; });
+        if (before && before.code !== cur()) rescaleGiving(before);
         save(); hydrate();
-        toast(`Now in ${C().label}s. Today’s prices were updated. Amounts you typed stay as they are.`, 4000);
+        toast(`Now in ${C().label}s. Today’s prices and your giving cart were updated. Amounts you typed stay as they are.`, 4500);
       }
       if (current() === 'owe') renderOwe(false);
       renderBar();
@@ -223,6 +291,18 @@
       if (item) { item.amount = el.value; item.edited = true; save(); renderCover(); renderBar(); }
       return;
     }
+    if (el.dataset.boost !== undefined) {
+      state.schedule.boost = Number(el.value); save();
+      const host = el.closest('.boost'); if (host) { const t = document.createElement('div'); t.innerHTML = boostHtml(); const fresh = t.firstElementChild; host.querySelector('.boost-word').textContent = fresh.querySelector('.boost-word').textContent; const bb = host.querySelector('.boost-bars'); const nb = fresh.querySelector('.boost-bars'); if (bb && nb) bb.innerHTML = nb.innerHTML; }
+      if (current() === 'schedule') { renderSchedule(); const r = $('[data-boost]'); if (r) r.focus(); }
+      return;
+    }
+    if (el.dataset.place !== undefined) { state.schedule.place = el.value; save(); if (current() === 'plan') renderPlan(); else renderSchedule(); return; }
+    if (el.dataset.fam !== undefined) {
+      const row = famRows()[Number(el.dataset.i)];
+      if (row) { row[el.dataset.fam] = el.dataset.fam === 'people' ? Math.max(0, Math.min(40, Math.round(Number(el.value) || 0))) : el.value.slice(0, 40); save(); renderFamilySummary(); }
+      return;
+    }
     if (el.id === 'pref-text') { state.prefs.text = el.value; save(); return; }
     if (el.id === 'browse-q') { clearTimeout(browseTimer); browseTimer = setTimeout(() => browse(true), 400); }
   });
@@ -230,6 +310,11 @@
     const el = e.target;
     if (el.tagName === 'SELECT' && el.dataset.path) { el.dispatchEvent(new Event('input', { bubbles: true })); return; }
     if (el.type === 'checkbox' && (el.dataset.path || el.dataset.gold !== undefined)) { el.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    if (el.dataset.cartAmount !== undefined) {
+      const item = state.cart.find((x) => x.id === el.dataset.cartAmount);
+      if (item) { item.amount = cur() === 'PKR' ? Math.round(num(el.value)) : r2(num(el.value)); el.value = fmtAmt(item.amount); save(); renderCover(); renderBar(); }
+      return;
+    }
     if (el.dataset.cartType !== undefined) {
       const item = state.cart.find((x) => x.id === el.dataset.cartType);
       if (item) { item.type = el.value; save(); renderCartList(); renderCover(); renderBar(); }
@@ -242,8 +327,12 @@
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const a = btn.dataset.action;
-    if (a === 'next') { const i = STEPS.indexOf(current()); go(STEPS[Math.min(STEPS.length - 1, i + 1)]); }
-    else if (a === 'back') { const i = STEPS.indexOf(current()); go(STEPS[Math.max(0, i - 1)]); }
+    if (a === 'next') { if (current() === 'plan') savePlan(); else go('plan'); }
+    else if (a === 'back') go('plan');
+    else if (a === 'quick-go') quickGo();
+    else if (a === 'example') { $('#talk-text').value = btn.dataset.text; talkGo(); }
+    else if (a === 'swap-item') swapItem(btn.dataset.id, btn);
+    else if (a === 'save-plan') savePlan();
     else if (a === 'applies') { state.applies[btn.dataset.key] = btn.dataset.value; save(); renderStart(); }
     else if (a === 'people') {
       state.fitr.people = Math.max(0, Math.min(40, (Number(state.fitr.people) || 0) + Number(btn.dataset.step)));
@@ -251,6 +340,7 @@
     }
     else if (a === 'add-gold') { state.zakat.goldItems.push({ grams: '', karat: '22', worn: true }); save(); renderGoldList(); renderOwe(false); }
     else if (a === 'remove-gold') { state.zakat.goldItems.splice(Number(btn.closest('[data-index]').dataset.index), 1); save(); renderGoldList(); renderOwe(false); renderBar(); }
+    else if (a === 'ret-full' || a === 'ret-after') { state.zakat.retirementMethod = a === 'ret-full' ? 'full' : 'accessible'; save(); renderOwe(true); renderBar(); }
     else if (a === 'jewellery') { state.zakat.jewelleryRule = state.zakat.jewelleryRule === 'cautious' ? 'school' : 'cautious'; save(); renderOwe(false); renderBar(); }
     else if (a === 'nisab') { state.settings.nisabBasis = btn.dataset.basis; state.touched.nisabBasis = true; save(); renderOwe(false); renderBar(); }
     else if (a === 'add-fast') {
@@ -278,17 +368,29 @@
     }
     else if (a === 'suggest') suggest();
     else if (a === 'add-campaign') addCampaign(btn.dataset.id);
-    else if (a === 'remove-item') { state.cart = state.cart.filter((x) => x.id !== btn.dataset.id); save(); renderCartList(); renderCover(); renderResults(); renderBar(); }
+    else if (a === 'remove-item') { state.cart = state.cart.filter((x) => x.id !== btn.dataset.id); save(); if (current() === 'plan') { autoTried = true; renderPlan(); } else { renderCartList(); renderCover(); renderResults(); renderBar(); } }
     else if (a === 'browse-more') browse(false);
     else if (a === 'browse-retry') browse(true);
-    else if (a === 'mode') { state.schedule.mode = btn.dataset.value; state.schedule.respreadFrom = null; save(); renderSchedule(); }
+    else if (a === 'mode') { state.schedule.mode = btn.dataset.value; state.schedule.respreadFrom = null; save(); if (current() === 'plan') renderPlan(); else renderSchedule(); }
     else if (a === 'gift-done') giftDone(btn.dataset.key);
     else if (a === 'gift-undo') giftUndo(btn.dataset.key);
     else if (a === 'copy') copyAmount(Number(btn.dataset.amount));
-    else if (a === 'odd-boost') { state.schedule.oddBoost = btn.checked; save(); renderSchedule(); }
+    else if (a === 'copy-fam') { const v = Number(btn.dataset.amount); const code = btn.dataset.code; const txt = code === 'PKR' ? String(Math.round(v)) : v.toFixed(2); navigator.clipboard.writeText(txt).then(() => toast(`Copied ${fmtIn(v, code)}.`), () => toast(fmtIn(v, code))); }
+    else if (a === 'talk-open') { state.welcomed = true; save(); route(); setTimeout(() => { const t = $('#talk'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('#talk-text').focus(); } }, 50); }
+    else if (a === 'mic') toggleMic();
+    else if (a === 'talk-go') talkGo();
+    else if (a === 'talk-drop') { if (heard) { dropFact(btn.dataset.k); showHeard(); } }
+    else if (a === 'talk-apply') talkApply(btn.dataset.next);
+    else if (a === 'talk-reset') { heard = null; $('#talk-result').innerHTML = ''; $('#talk-text').value = ''; $('#talk-text').focus(); }
+    else if (a === 'swaps-ok') { state.swaps.forEach((x) => { x.seen = true; }); save(); route(); }
+    else if (a === 'locate') locate();
+    else if (a === 'fam-add') { famRows().push({ name: '', people: 1 }); save(); renderFamilyCard(); }
+    else if (a === 'fam-remove') { famRows().splice(Number(btn.dataset.i), 1); save(); renderFamilyCard(); }
+    else if (a === 'fam-share') shareFamily();
+    else if (a === 'fam-me') { famMe = Number(btn.dataset.i); renderFamilyView(); }
+    else if (a === 'fam-given') { const k = btn.dataset.k; state.familyGiven[k] = !state.familyGiven[k]; save(); renderFamilyView(); }
     else if (a === 'respread') respread();
     else if (a === 'hide') { state.hideAmounts = !state.hideAmounts; save(); applyHide(); route(); }
-    else if (a === 'share-card') shareCard();
     else if (a === 'welcome') { state.welcomed = true; save(); route(); }
     else if (a === 'calendar') downloadCalendar();
     else if (a === 'share') share();
@@ -312,19 +414,38 @@
     $('#pref-text').value = state.prefs.text || '';
     syncSym();
   }
-  function syncSym() { $$('.sym').forEach((el) => { el.textContent = C().sym; }); }
+  function syncSym() { $$('.sym, .money > span:first-child:not(:only-child)').forEach((el) => { if (el.nextElementSibling && el.nextElementSibling.tagName === 'INPUT') el.textContent = C().sym; }); }
 
   // ---------- 1. start ----------
   function renderPeople() { $$('.people-out').forEach((o) => { o.textContent = Number(state.fitr.people) || 0; }); }
   function renderStart() {
-    $('#welcome').hidden = !!state.welcomed;
-    $('#start-status').innerHTML = state.welcomed && state.cart.length ? statusCardHtml() : '';
-    $('#start-body').hidden = !state.welcomed;
-    $$('[data-action="applies"]').forEach((b) => {
-      const on = state.applies[b.dataset.key] === b.dataset.value;
-      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-    });
+    const st = $('#start-status');
+    st.innerHTML = state.cart.length ? `<div class="welcome-back"><span>Welcome back. Your plan is saved.</span><a class="btn small primary" href="#plan">Open my plan</a></div>` : '';
+    const sel = $('#q-fast-reason');
+    if (!sel.options.length) sel.innerHTML = Object.keys(R.FAST_REASONS).map((k) => `<option value="${k}">${esc(SHORT_REASON[k][0].toUpperCase() + SHORT_REASON[k].slice(1))}</option>`).join('');
+    const g = state.zakat.goldItems[0];
+    if (g && document.activeElement !== $('#q-gold')) { $('#q-gold').value = g.grams; $('#q-gold-unit').value = 'gram'; $('#q-gold-karat').value = String(g.karat); }
+    const fg = state.fasts.groups[0];
+    if (fg && document.activeElement !== $('#q-fast-days')) { $('#q-fast-days').value = fg.days; sel.value = fg.reason; }
     renderPeople();
+  }
+  // "Prefer to tap?": the four quick answers become the plan.
+  function quickGo() {
+    const grams = num($('#q-gold').value) * (Lsn.UNIT_GRAMS[$('#q-gold-unit').value] || 1);
+    const others = state.zakat.goldItems.slice(1);
+    if (grams > 0) {
+      state.zakat.goldItems = [{ grams: String(r2(grams)), karat: Number($('#q-gold-karat').value) || 22, worn: (state.zakat.goldItems[0] || {}).worn || false }].concat(others);
+    } else state.zakat.goldItems = others;
+    const days = Math.round(num($('#q-fast-days').value));
+    const reason = $('#q-fast-reason').value || 'temporary';
+    if (days > 0) { state.fasts.groups = [{ days: String(days), reason }].concat(state.fasts.groups.slice(1)); state.applies.fasts = 'yes'; }
+    else { state.fasts.groups = state.fasts.groups.slice(1); if (!state.fasts.groups.length) state.applies.fasts = 'no'; }
+    const z = state.zakat;
+    const hasWealth = ['cash', 'owedToYou', 'crypto', 'businessStock', 'shares', 'retirement', 'silverGrams'].some((k) => num(z[k]) > 0) || z.goldItems.length;
+    state.applies.wealth = hasWealth ? 'yes' : 'no';
+    state.welcomed = true;
+    if (!sum(owed())) { save(); toast('Nothing is owed from those answers. Add your savings, people for Zakat al-Fitr, or missed fasts.', 4500); return; }
+    save(); go('plan');
   }
 
   // ---------- 2. what I owe ----------
@@ -338,6 +459,24 @@
         <label class="check worn"><input type="checkbox" data-gold="worn" ${g.worn ? 'checked' : ''} /> <span>I wear it</span></label>
         <button class="icon-btn" data-action="remove-gold" aria-label="Remove this item">✕</button>
       </div>`).join('');
+  }
+  // Where a price comes from: Ada's default (with its date) or the one you typed.
+  function priceNote(metal) {
+    const k = metal === 'gold' ? 'goldPerGram' : 'silverPerGram';
+    const p = `${fmt(state.settings[k])}/g`;
+    const name = metal === 'gold' ? 'Gold (24k)' : 'Silver';
+    return state.touched[k] ? `${name} ${p}, your price` : `${name} ${p}, price as of ${PRICES_DATE}`;
+  }
+  // A short note under some lines of the Zakat working.
+  function lineNote(label) {
+    if (label === 'Gold') return `<li class="note">${priceNote('gold')}</li>`;
+    if (label === 'Silver') return `<li class="note">${priceNote('silver')}</li>`;
+    if (label === 'Retirement accounts') {
+      const m = state.zakat.retirementMethod;
+      if (m === 'accessible') return `<li class="note">Counted after withdrawal penalty. Some scholars count the full value. <button class="link" data-action="ret-full">Count the full value</button></li>`;
+      if (m === 'full') return `<li class="note">Counted at full value. Others count only what you could take out after penalty. <button class="link" data-action="ret-after">Count after penalty</button></li>`;
+    }
+    return '';
   }
   function renderOwe(full) {
     const showZakat = state.applies.wealth !== 'no';
@@ -362,12 +501,13 @@
     $('#jewellery-note').innerHTML = jn ? `<p class="note-line">${jn}</p>` : '';
     const n = z.nisab;
     $('#nisab-row').innerHTML = [['silver', 'Silver nisab', n.silver, 'Most common, better for the poor'], ['gold', 'Gold nisab', n.gold, 'Higher threshold']].map(([k, t, v, s]) =>
-      `<button class="nisab-opt ${z.basis === k ? 'on' : ''}" data-action="nisab" data-basis="${k}" aria-pressed="${z.basis === k}"><b>${t}: ${fmt(v)}</b>${s}</button>`).join('');
+      `<button class="nisab-opt ${z.basis === k ? 'on' : ''}" data-action="nisab" data-basis="${k}" aria-pressed="${z.basis === k}"><b>${t}: ${fmt(v)}</b>${s}</button>`).join('') +
+      `<p class="muted small price-note"><span>${priceNote('gold')}</span> · <span>${priceNote('silver')}</span></p>`;
     let res;
     if (!z.net && !z.lines.length) res = '<p class="muted">Add what you own above to see your Zakat.</p>';
     else if (!z.meetsNisab) res = `<div class="big">No Zakat due</div><p class="muted small">What you own (${fmt(z.net)}) is below the nisab of ${fmt(z.threshold)}.</p>`;
     else res = `<div class="big">${fmt(z.due)}</div><p class="muted small">2.5% of ${fmt(z.net)}</p>`;
-    const lines = z.lines.map((l) => `<li><span>${esc(l.label)}</span><span>${fmt(l.amount)}</span></li>`)
+    const lines = z.lines.map((l) => `<li><span>${esc(l.label)}</span><span>${fmt(l.amount)}</span></li>` + lineNote(l.label))
       .concat(z.debts ? [`<li><span>Minus debts due now</span><span>−${fmt(z.debts)}</span></li>`] : [])
       .concat(z.notes.filter((t) => !/Enter today/.test(t)).map((t) => `<li class="note">${esc(t)}</li>`));
     $('#zakat-result').innerHTML = res + (lines.length ? `<ul>${lines.join('')}</ul>` : '');
@@ -386,12 +526,13 @@
       const parts = [];
       if (r.makeUp) parts.push(`Make up ${r.makeUp} fast${r.makeUp > 1 ? 's' : ''}`);
       if (r.fidya) parts.push(`pay Fidya ${fmt(r.fidya)}`);
-      if (r.kaffarahDays) parts.push(state.fasts.cannotFast60 ? `Kaffarah: feed 60 people for each fast (${fmt(r.kaffarah)})` : `Kaffarah: fast 60 days in a row${r.kaffarahDays > 1 ? ` for each of the ${r.kaffarahDays} fasts` : ''}`);
+      if (r.kaffarahDays) parts.push(state.fasts.cannotFast60 ? `Kaffarah: feed 60 people${r.kaffarahDays > 1 ? ` for each of the ${r.kaffarahDays} fasts` : ''} (${fmt(r.kaffarah)})` : `Kaffarah: fast 60 days in a row${r.kaffarahDays > 1 ? ` for each of the ${r.kaffarahDays} fasts` : ''}`);
+      if (!r.kaffarahDays && (r.reason === 'ateDeliberately' || r.reason === 'intercourse') && f.kaffarahDays) parts.push('this is covered by the one Kaffarah above');
       if (!parts.length) parts.push('Nothing to do');
       const verdict = parts.join(', and ');
       return `<div class="fast-item">
         <div><span class="muted small">${r.days} day${r.days > 1 ? 's' : ''} · ${esc(R.FAST_REASONS[r.reason] || '')}</span><div class="verdict">${esc(verdict.charAt(0).toUpperCase() + verdict.slice(1))}</div></div>
-        <span class="why">${esc(r.notes[0] || '')}</span>
+        <span class="why">${r.notes.map(esc).join('<br>')}</span>
         <button class="icon-btn" data-action="remove-fast" data-index="${i}" aria-label="Remove">✕</button>
       </div>`;
     }).join('');
@@ -404,10 +545,11 @@
       <button class="round" data-action="count" data-key="${key}" data-step="1" aria-label="One more done">+</button></div></div>`;
     const o = owed();
     $('#fast-summary').innerHTML = !f.results.length ? '' :
-      (f.kaffarahDays ? `<label class="check"><input type="checkbox" data-action="cannot-fast" ${state.fasts.cannotFast60 ? 'checked' : ''} /> <span>I can’t fast 60 days in a row, so I’ll feed 60 people instead (${fmt(f.kaffarah)})</span></label>` : '') +
+      (f.kaffarahDays ? `<label class="check"><input type="checkbox" data-action="cannot-fast" ${state.fasts.cannotFast60 ? 'checked' : ''} /> <span>I truly can’t fast 60 days in a row (for example, health), so I’ll feed 60 people instead${f.kaffarahDays > 1 ? ' for each' : ''} (${fmt(f.kaffarah)}). Only then is there anything to pay.</span></label>` : '') +
       (f.makeUp ? counter('Make-up fasts done', 'madeUp', state.fasts.madeUp, f.makeUp) : '') +
       (kDays && !state.fasts.cannotFast60 ? counter('Kaffarah days fasted', 'kaffarahDone', state.fasts.kaffarahDone, kDays) : '') +
-      `<p class="fast-sum"><b>To pay for missed fasts: ${fmt(o.fidya + o.kaffarah)}</b></p>`;
+      (o.fidya + o.kaffarah ? `<p class="fast-sum"><b>To pay for missed fasts: ${fmt(o.fidya + o.kaffarah)}</b></p>`
+        : `<p class="fast-sum"><b>Nothing to pay.</b> ${f.kaffarahDays || f.makeUp ? 'You fast instead: that’s what’s asked of you here.' : ''}</p>`);
     $('#fasts-tag').textContent = showFasts ? fmt(o.fidya + o.kaffarah) : '';
   }
   function localDate(str) {
@@ -420,7 +562,7 @@
     const el = $('#fitr-countdown');
     if (!eid) { el.textContent = ''; return; }
     const days = Math.round((eid - today()) / 86400000);
-    const when = eid.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const when = eid.toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' });
     el.innerHTML = days > 0
       ? `<b>${days} day${days === 1 ? '' : 's'} until Eid</b> (expected ${esc(when)}). Give it before the Eid prayer.`
       : days === 0 ? '<b>Eid is expected today.</b> Give it before the Eid prayer.' : `Eid (${esc(when)}) has passed.`;
@@ -502,8 +644,16 @@
   function roundNice(v) { const u = v >= 1000 ? 100 : v >= 100 ? 5 : 1; return Math.round(v / u) * u; }
   function addToCart(c, type, amount, why) {
     const existing = state.cart.find((x) => x.campaign.id === String(c.id) && x.type === type);
-    if (existing) existing.amount = r2(num(existing.amount) + amount);
-    else state.cart.push({ id: uid(), campaign: slim(c), type, amount: r2(amount), why: why || '' });
+    if (existing) existing.amount = roundCur(num(existing.amount) + amount);
+    else state.cart.push({ id: uid(), campaign: slim(c), type, amount: roundCur(amount), why: why || '', cur: cur() });
+  }
+  // After a currency change, keep each cart gift (and gifts marked given from the plan) the same share of what is owed.
+  function rescaleGiving(before) {
+    const now = owed();
+    const fx = C().rate / (CURRENCIES[before.code] || CURRENCIES.USD).rate;
+    const factor = (t) => (TYPES.includes(t) && before.owed[t] > 0 && now[t] > 0 ? now[t] / before.owed[t] : fx);
+    state.cart.forEach((i) => { i.amount = roundCur(num(i.amount) * factor(i.type)); i.cur = cur(); });
+    state.payments.forEach((p) => { if (p.scheduled) p.amount = roundCur(num(p.amount) * factor(p.type)); });
   }
   function addCampaign(id) {
     const c = seen[id];
@@ -529,9 +679,9 @@
       const allowed = allowedTypes(i.campaign);
       if (!allowed.includes(i.type)) allowed.unshift(i.type);
       return `<div class="cart-item">
-        <div><div class="t">${esc(i.campaign.title)}</div><div class="o">${esc(i.campaign.org)}</div>${i.why ? `<div class="why">${esc(i.why)}</div>` : ''}</div>
+        <div>${campLink(i.campaign)}<div class="o" translate="no">${esc(i.campaign.org)}</div>${i.why ? `<div class="why">${esc(i.why)}</div>` : ''}</div>
         <select data-cart-type="${esc(i.id)}" aria-label="Counts as">${allowed.map((t) => `<option value="${t}" ${t === i.type ? 'selected' : ''}>${LABEL[t]}</option>`).join('')}</select>
-        <div class="money"><span class="sym">${esc(C().sym)}</span><input inputmode="decimal" data-cart-amount="${esc(i.id)}" value="${esc(i.amount)}" aria-label="Amount" /></div>
+        <div class="money"><span class="sym">${esc(C().sym)}</span><input inputmode="decimal" data-cart-amount="${esc(i.id)}" value="${esc(fmtAmt(num(i.amount)))}" aria-label="Amount" /></div>
         <button class="icon-btn" data-action="remove-item" data-id="${esc(i.id)}" aria-label="Remove from cart">✕</button>
       </div>`;
     }).join('') : '<p class="empty">Your cart is empty. Tap “Suggest campaigns”, or add some from the list below.</p>';
@@ -555,6 +705,7 @@
       if (!browseState.items.length && !browseState.loading) browse(true);
     }
     renderPrefs(); renderCover(); renderCartList();
+    const sn = $('#cart-swaps'); if (sn) sn.innerHTML = swapNoticeHtml();
   }
 
   async function getJSON(url) {
@@ -592,8 +743,8 @@
     return `<article class="camp ${inCart ? 'in' : ''}">
       <div class="img" ${img ? `style="background-image:url('${esc(img)}')"` : ''} role="img" aria-label=""></div>
       <div class="body">
-        <div class="org">${esc(c.org)}</div>
-        <div class="t">${esc(c.title)}</div>
+        <div class="org" translate="no">${esc(c.org)}</div>
+        ${campLink(c)}
         ${c.goal ? `<div class="bar-track"><i style="width:${pct}%"></i></div><div class="raised"><b>${esc(R.fmt(c.raised, c.currency))}</b> raised of ${esc(R.fmt(c.goal, c.currency))}</div>` : ''}
         ${c.zakatVerified ? '<div class="zv">Zakat-verified</div>' : ''}
         <div class="actions">
@@ -608,13 +759,19 @@
     if (!el) return;
     let html = browseState.items.map(campaignCard).join('');
     if (browseState.loading) html += '<p class="loading">Loading campaigns…</p>';
-    else if (browseState.error) html += '<p class="error">Campaigns couldn’t load. If Settled was asleep, it can take a minute to wake up. <button class="link" data-action="browse-retry">Try again</button></p>';
+    else if (browseState.error) html += '<p class="error">Campaigns couldn’t load. If Ada was asleep, it can take a minute to wake up. <button class="link" data-action="browse-retry">Try again</button></p>';
     else if (!browseState.items.length) html += '<p class="error">No campaigns match. ' + ($('#browse-zakat').checked ? 'Try a different search, or untick “Zakat-eligible only” to see campaigns for Sadaqah.' : 'Try a different search.') + '</p>';
     el.innerHTML = html;
     $('#browse-more').hidden = browseState.loading || browseState.error || !browseState.hasMore;
   }
 
-  async function suggest() {
+  let suggesting = false;
+  async function suggest(quiet) {
+    if (suggesting) return;
+    suggesting = true;
+    try { await suggestInner(quiet); } finally { suggesting = false; if (current() === 'plan') renderPlan(); }
+  }
+  async function suggestInner(quiet) {
     if (state.prefs.text) {
       const parsed = P.parseIntentKeywords(state.prefs.text);
       parsed.causes.forEach((c) => { if (!state.prefs.causes.includes(c)) state.prefs.causes.push(c); });
@@ -622,8 +779,8 @@
       renderPrefs();
     }
     const todo = TYPES.filter((t) => uncovered(t) > 0);
-    if (!todo.length) { toast(sum(owed()) > 0 ? 'Your cart already covers everything you owe. Tap Continue to choose your nights.' : 'Nothing to give yet. Go back to What I owe and fill in what applies.', 4500); return; }
-    const btn = $('[data-action="suggest"]');
+    if (!todo.length) { if (quiet) return; toast(sum(owed()) > 0 ? 'Your cart already covers everything you owe. Tap Continue to choose your nights.' : 'Nothing to give yet. Go back to What I owe and fill in what applies.', 4500); return; }
+    const btn = $('[data-action="suggest"]') || document.createElement('button');
     btn.disabled = true; btn.textContent = 'Finding campaigns…';
     let added = 0;
     let failed = false;
@@ -641,7 +798,7 @@
     }
     btn.disabled = false; btn.textContent = 'Suggest campaigns';
     save(); renderCartList(); renderCover(); renderResults(); renderBar();
-    if (added) toast(`Added ${added} campaign${added > 1 ? 's' : ''} to your cart`);
+    if (added) toast(quiet ? `Ada picked ${added} campaign${added > 1 ? 's' : ''} for you` : `Added ${added} campaign${added > 1 ? 's' : ''} to your cart`);
     else toast(failed ? 'Campaigns couldn’t load. Check your connection, wait a moment, then tap Suggest campaigns again.' : 'No campaigns match those choices. Untick a cause or place, then tap Suggest campaigns again.', 5000);
   }
 
@@ -653,7 +810,7 @@
     const d = new Date(start); d.setDate(d.getDate() + n - 2); // night n begins the evening before fast n
     return d;
   }
-  const dayLabel = (d) => (d ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+  const dayLabel = (d) => (d ? d.toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' }) : '');
   // The giving night we are in now: after midnight still counts as the night before.
   function nightNow() {
     const t = new Date(); if (t.getHours() < 5) t.setDate(t.getDate() - 1);
@@ -673,18 +830,26 @@
     // Zakat al-Fitr goes whole on the first night, well before Eid.
     items.filter((i) => i.type === 'fitr').forEach((i) => map[nights[0]].push(gift(nights[0], i.id, num(i.amount))));
     const spread = P.assignNights(items.filter((i) => i.type !== 'fitr').map((i) => ({ id: i.id, amount: num(i.amount) })),
-      { mode: state.schedule.mode, oddBoost: state.schedule.oddBoost, minPiece: 5 * C().rate });
+      { mode: state.schedule.mode, boost: boostLvl(), minPiece: 5 * C().rate });
     nights.forEach((n) => (spread[n] || []).forEach((g) => map[n].push(gift(n, g.id, g.amount))));
     // Missed nights moved forward: undone gifts before `from` are spread over the nights left.
     const from = state.schedule.respreadFrom;
     if (from && nights.some((n) => n >= from)) {
       const done = givenKeys();
       const carry = {};
+      const fitrCarry = {};
       nights.filter((n) => n < from).forEach((n) => {
-        map[n] = map[n].filter((g) => { if (done.has(g.key)) return true; carry[g.itemId] = r2((carry[g.itemId] || 0) + g.amount); return false; });
+        map[n] = map[n].filter((g) => {
+          if (done.has(g.key)) return true;
+          const bucket = g.type === 'fitr' ? fitrCarry : carry;
+          bucket[g.itemId] = r2((bucket[g.itemId] || 0) + g.amount); return false;
+        });
       });
+      // Missed Zakat al-Fitr never waits: it goes whole on the first night left.
+      const firstLeft = nights.find((n) => n >= from);
+      Object.keys(fitrCarry).forEach((id) => map[firstLeft].unshift({ key: `gift-r${from}-${firstLeft}-${id}`, itemId: id, campaign: byId[id].campaign, type: 'fitr', amount: fitrCarry[id], moved: true }));
       const moved = P.assignNights(Object.keys(carry).map((id) => ({ id, amount: carry[id] })),
-        { mode: state.schedule.mode, oddBoost: state.schedule.oddBoost, minPiece: 5 * C().rate, from });
+        { mode: state.schedule.mode, boost: boostLvl(), minPiece: 5 * C().rate, from });
       Object.keys(moved).forEach((n) => moved[n].forEach((g) => {
         const k = `gift-r${from}-${n}-${g.id}`;
         map[n].push({ key: k, itemId: g.id, campaign: byId[g.id].campaign, type: byId[g.id].type, amount: r2(g.amount), moved: true });
@@ -710,9 +875,12 @@
   function giftRow(g, given, big) {
     const done = given.has(g.key);
     const other = inCampaignCurrency(g.amount, g.campaign.currency);
+    const pay = done ? state.payments.find((p) => p.scheduled === g.key) : null;
+    const shown = pay && pay.campaign && pay.campaign.title ? pay.campaign : g.campaign; // what it was actually given to
+    const due = g.type === 'fitr' && !done ? `<span class="due-tag">Due before Eid${eidLabel() ? ` (${esc(eidLabel())})` : ''}</span>` : '';
     return `<div class="gift ${done ? 'is-done' : ''} ${big ? 'big' : ''}">
-      <div class="gift-main"><div class="t">${esc(g.campaign.title)}</div>
-        <div class="k">${LABEL[g.type]}${other ? ` · ${esc(other)} on the campaign page` : ''}</div></div>
+      <div class="gift-main">${campLink(shown)}
+        <div class="k">${LABEL[g.type]}${due ? ' ' + due : ''}${other && !done ? ` · ${esc(other)} on the campaign page` : ''}</div></div>
       <span class="a">${fmt(g.amount)}</span>
       <div class="gift-actions">${done
         ? `<span class="done-tag">Given ✓</span> <button class="link" data-action="gift-undo" data-key="${esc(g.key)}">Undo</button>`
@@ -733,18 +901,25 @@
         ${opt('odd', 'Odd nights', '21, 23, 25, 27 and 29')}
         ${opt('now', 'All at once', 'Give everything now')}
       </div>
-      ${mode === 'every' ? `<label class="check slim"><input type="checkbox" data-action="odd-boost" ${state.schedule.oddBoost ? 'checked' : ''}/> <span>Give double on odd nights</span></label>` : ''}
+      ${mode !== 'now' ? boostHtml() : ''}
       <details class="tip"><summary>Why the last 10 nights?</summary><p>Laylat al-Qadr, the Night of Power, is better than a thousand months. The Prophet ﷺ told us to seek it in the odd nights of the last ten. Giving a little every night means you don't miss it.</p></details>
-      ${mode !== 'now' && state.cart.length ? `<div class="night-foot"><span class="muted small">${days > 0 ? `Your first giving night is in <b>${days} day${days === 1 ? '' : 's'}</b>.` : 'Each night, open Settled and tap Give.'} We'll remind you.</span><button class="btn small" data-action="calendar">Add reminders to my calendar</button></div>` : ''}`;
+      ${mode !== 'now' && state.cart.length ? `<div class="remind">
+        <div class="remind-text"><b>A reminder at Maghrib</b><span class="muted small">${days > 0 ? `Your first giving night is in <b>${days} day${days === 1 ? '' : 's'}</b>. ` : ''}Each giving night your calendar says, for example, “Night 23 tonight: 2 gifts”, right at sunset.</span></div>
+        <div class="remind-row"><label class="field slim"><span>Where you’ll be</span><select data-place aria-label="Your city, for Maghrib time">${placeOptions()}</select></label>
+          <button class="link" data-action="locate">Use my location</button></div>
+        ${maghribPreview()}
+        <button class="btn small primary" data-action="calendar">Add reminders to my calendar</button>
+      </div>` : ''}`;
     if (!state.cart.length) {
       $('#schedule-list').innerHTML = '<div class="card empty-card"><p>Your giving cart is empty, so there’s nothing to plan yet.</p><a class="btn primary" href="#cart">Go to my cart</a></div>';
       return;
     }
     const given = givenKeys();
+    const notes = swapNoticeHtml() + fitrWarningHtml();
     if (mode !== 'now') {
       const { map } = planStats();
       const tn = nightNow();
-      $('#schedule-list').innerHTML = `<p class="muted small how">Each night: tap <b>Give</b>, give on LaunchGood, then come back and tap <b>Done</b>. One or two gifts a night.</p>` +
+      $('#schedule-list').innerHTML = notes + `<p class="muted small how">Each night: tap Give, give on LaunchGood, then come back and tap Done. One or two gifts a night.</p>` +
         giveNights().filter((n) => map[n].length).map((n) => {
           const total = r2(map[n].reduce((s, g) => s + g.amount, 0));
           const done = map[n].every((g) => given.has(g.key));
@@ -756,11 +931,11 @@
         }).join('');
     } else {
       const rows = state.cart.filter((i) => num(i.amount)).map((i) => giftRow({ key: 'item-' + i.id, itemId: i.id, campaign: i.campaign, type: i.type, amount: num(i.amount) }, given));
-      $('#schedule-list').innerHTML = `<p class="muted small how">Tap <b>Give</b>, give on LaunchGood, then come back and tap <b>Done</b>.</p><div class="card">${rows.join('')}</div>`;
+      $('#schedule-list').innerHTML = notes + `<p class="muted small how">Tap <b>Give</b>, give on LaunchGood, then come back and tap <b>Done</b>.</p><div class="card">${rows.join('')}</div>`;
     }
   }
   function findGift(key) {
-    if (key.startsWith('item-')) { const i = state.cart.find((x) => 'item-' + x.id === key); return i && { key, type: i.type, amount: num(i.amount) }; }
+    if (key.startsWith('item-')) { const i = state.cart.find((x) => 'item-' + x.id === key); return i && { key, type: i.type, amount: num(i.amount), campaign: i.campaign }; }
     const { map } = planStats();
     for (const n of Object.keys(map)) { const g = map[n].find((x) => x.key === key); if (g) return g; }
     return null;
@@ -768,7 +943,8 @@
   function giftDone(key) {
     const g = findGift(key);
     if (!g || givenKeys().has(key)) return;
-    state.payments.push({ id: uid(), type: g.type, amount: g.amount, where: 'LaunchGood', scheduled: key, date: new Date().toISOString().slice(0, 10) });
+    state.payments.push({ id: uid(), type: g.type, amount: g.amount, where: 'LaunchGood', scheduled: key, date: new Date().toISOString().slice(0, 10),
+      campaign: g.campaign ? { title: g.campaign.title, url: g.campaign.url } : undefined });
     save(); rerenderGiving(); renderBar(); toast('Given. May Allah accept it from you.');
   }
   function giftUndo(key) { state.payments = state.payments.filter((p) => p.scheduled !== key); save(); rerenderGiving(); renderBar(); }
@@ -785,25 +961,38 @@
     const map = plannedGifts();
     const pad = (x) => String(x).padStart(2, '0');
     const stamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-    const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
     const now = new Date();
     const utc = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
     const link = appUrl('#tonight');
-    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Settled//Ramadan giving//EN', 'CALSCALE:GREGORIAN'];
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ada//Ramadan giving//EN', 'CALSCALE:GREGORIAN'];
     Object.keys(map).map(Number).filter((n) => map[n].length).forEach((n) => {
       const d = nightDate(n); if (!d) return;
-      d.setHours(20, 0, 0, 0);
-      const end = new Date(d); end.setHours(21);
+      const m = maghribAt(d);
+      let start; let end;
+      if (m) { start = utcStamp(m); end = utcStamp(new Date(m.getTime() + 30 * 60000)); }
+      else { d.setHours(20, 0, 0, 0); const e = new Date(d); e.setHours(21); start = stamp(d); end = stamp(e); }
       const total = r2(map[n].reduce((s, g) => s + g.amount, 0));
-      const desc = [`Open tonight's list: ${link}`, ''].concat(map[n].map((g) => `${fmt(g.amount)} · ${g.campaign.title} (${LABEL[g.type]})`)).join('\n');
-      lines.push('BEGIN:VEVENT', `UID:settled-night-${n}-${utc}@settled`, `DTSTAMP:${utc}`, `DTSTART:${stamp(d)}`, `DTEND:${stamp(end)}`,
-        `SUMMARY:${icsEsc(`Night ${n}: give ${fmt(total)} with Settled`)}`, `DESCRIPTION:${icsEsc(desc)}`, `URL:${link}`,
+      const k = map[n].length;
+      const hasFitr = map[n].some((g) => g.type === 'fitr');
+      const desc = [`Open tonight's list: ${link}`, ''].concat(map[n].map((g) => `${fmt(g.amount)} · ${g.campaign.title} (${LABEL[g.type]}${g.type === 'fitr' ? ', due before Eid' : ''})`)).join('\n');
+      lines.push('BEGIN:VEVENT', `UID:settled-night-${n}-${utc}@settled`, `DTSTAMP:${utc}`, `DTSTART:${start}`, `DTEND:${end}`,
+        `SUMMARY:${icsEsc(tx(`Night ${n} tonight: ${k} gift${k > 1 ? 's' : ''}${state.hideAmounts ? '' : ' · ' + fmt(total)}${hasFitr ? ' (incl. Zakat al-Fitr)' : ''}`))}`, `DESCRIPTION:${icsEsc(desc)}`, `URL:${link}`,
         'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(`Night ${n} giving`)}`, 'END:VALARM', 'END:VEVENT');
     });
+    // A last check for Zakat al-Fitr, two days before Eid.
+    const eid = localDate(state.settings.eidDate);
+    if (eid && owed().fitr > 0) {
+      const d = new Date(eid); d.setDate(d.getDate() - 2);
+      const m = maghribAt(d) || new Date(d.getFullYear(), d.getMonth(), d.getDate(), 20);
+      lines.push('BEGIN:VEVENT', `UID:settled-fitr-${utc}@settled`, `DTSTAMP:${utc}`, `DTSTART:${utcStamp(m)}`, `DTEND:${utcStamp(new Date(m.getTime() + 30 * 60000))}`,
+        `SUMMARY:${icsEsc('Zakat al-Fitr: is it given? It’s due before Eid prayer')}`, `DESCRIPTION:${icsEsc(`Check in Ada: ${link}`)}`, `URL:${link}`,
+        'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Zakat al-Fitr due before Eid', 'END:VALARM', 'END:VEVENT');
+    }
     lines.push('END:VCALENDAR');
     const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'settled-last-10-nights.ics';
+    a.href = URL.createObjectURL(blob); a.download = 'ada-giving-nights.ics';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     toast('Open the file to add the reminders to your calendar', 3500);
@@ -842,7 +1031,7 @@
       </div>
       ${missed.length ? `<div class="card"><h2>Missed a night?</h2><p class="muted small">It’s not too late. Give them now, or spread them over the nights you have left.</p><div class="done-actions left"><button class="btn small primary" data-action="respread">Spread over the nights left</button></div>${missed.map((n) => map[n].filter((g) => !given.has(g.key)).map((g) => giftRow(g, given)).join('')).join('')}</div>` : ''}
       <div class="center"><a class="btn" href="#schedule">See all nights</a> <a class="btn ghost" href="#done">My progress</a></div>
-      <p class="muted small center">Tip: add Settled to your home screen. Your plan is saved on this phone.</p>`;
+      <p class="muted small center">Tip: add Ada to your home screen. Your plan is saved on this phone.</p>`;
   }
 
   // ---------- status card (top of Done, Tonight and Start) ----------
@@ -861,7 +1050,7 @@
     if (!totalOwed) return '';
     const left = sum(leftBy(true));
     let line; let btn;
-    if (left === 0) { line = 'Everything is given. Alhamdulillah.'; btn = '<a class="btn primary" href="#done">See my Settled card</a>'; }
+    if (left === 0) { line = 'Everything is given. Alhamdulillah.'; btn = '<a class="btn primary" href="#done">See my Ada card</a>'; }
     else if (!state.cart.length) { line = 'Next: choose where your giving goes.'; btn = '<a class="btn primary" href="#cart">Choose campaigns</a>'; }
     else if (state.schedule.mode === 'now') { line = 'Next: give the rest, all at once.'; btn = '<a class="btn primary" href="#schedule">Give now</a>'; }
     else {
@@ -872,13 +1061,13 @@
       else { line = `Night ${nx.n} is waiting: <b>${fmt(nx.amount)}</b>.`; btn = '<a class="btn primary" href="#tonight">Give now</a>'; }
     }
     const pct = Math.min(100, Math.round(((totalOwed - left) / totalOwed) * 100));
-    return `<div class="card status-card">
+    return (current() === 'schedule' ? '' : swapNoticeHtml() + fitrWarningHtml()) + `<div class="card status-card">
       <div class="status-top"><div><span class="muted small">Left to give</span><div class="big-amount">${fmt(left)}</div></div>
         <div class="ring" style="--p:${pct}"><span>${pct}%</span></div></div>
       <p class="status-line">${line}</p>${btn}</div>`;
   }
 
-  // ---------- 6. done: the Settled card ----------
+  // ---------- 6. done: the Ada card ----------
   const HIJRI_YEAR = 1448; // Ramadan 2027
   function obligationRows() {
     const o = owed(); const p = paid(true); const c = cartBy();
@@ -901,80 +1090,597 @@
     const settled = left === 0;
     const tick = (ok) => ok ? '<span class="tick on" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5 10.5l3.2 3.2L15 7"/></svg></span>' : '<span class="tick" aria-hidden="true"></span>';
     const card = `<div class="card settled-card ${settled ? 'is-settled' : ''}">
-      <div class="sc-head"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15"/><path d="M10 16.5l4 4 8-9"/></svg></span>
-        <div><b>${settled ? 'Settled' : 'My Ramadan giving'}</b><span>Ramadan ${HIJRI_YEAR}</span></div></div>
+      <div class="sc-head"><span class="brand-mark ${settled ? '' : 'pending'}" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15"/><path d="M10 16.5l4 4 8-9"/></svg></span>
+        <div><b>${settled ? 'All settled' : 'My Ramadan giving'}</b><span>Ramadan ${HIJRI_YEAR}</span></div></div>
       <ul class="sc-rows">${rows.map((r) => `<li>${tick(r.state === 'ok')}<span class="sc-name">${r.label}</span><span class="status ${r.state}">${r.word}</span>
         <span class="sc-amt">${fmt(r.paid)} of ${fmt(r.owed)}</span></li>`).join('')}</ul>
       ${settled
         ? `<p class="sc-foot">Your Ramadan dues are settled. May Allah accept it from you.${p.sadaqah ? ` Plus ${fmt(p.sadaqah)} of extra charity.` : ''}</p>
-           <div class="done-actions"><button class="btn primary big" data-action="share-card">Share my Settled card</button></div>
-           <p class="muted small center">The picture you share shows ticks, never amounts.</p>`
+`
         : `<p class="sc-foot">${rows.filter((r) => r.state === 'ok').length} of ${rows.length} settled. Each tick turns green once it’s all given.</p>`}
     </div>`;
     const next = settled ? '' : `<div class="card"><h2>What happens next</h2><ol class="next-list">
         <li>Add the reminders to your calendar, so you get a nudge each giving night. ${state.cart.length && state.schedule.mode !== 'now' ? '<button class="link" data-action="calendar">Add reminders</button>' : ''}</li>
-        <li>On each night, open Settled. It opens straight to that night’s list.</li>
+        <li>On each night, open Ada. It opens straight to that night’s list.</li>
         <li>Tap Give, give on LaunchGood, come back and tap Done. About a minute.</li>
-        <li>When every tick is green, share your Settled card.</li>
+        <li>When every tick is green, your Ramadan giving is settled.</li>
       </ol></div>`;
     const verse = `<figure class="verse card">
         <p class="ar" lang="ar" dir="rtl">ٱلَّذِينَ يُنفِقُونَ أَمْوَٰلَهُم بِٱلَّيْلِ وَٱلنَّهَارِ سِرًّا وَعَلَانِيَةً فَلَهُمْ أَجْرُهُمْ عِندَ رَبِّهِمْ وَلَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ</p>
-        <blockquote>“Those who spend their wealth by night and day, by stealth and openly, verily their reward is with their Lord, and no fear shall come upon them neither shall they grieve.”</blockquote>
+        <blockquote class="verse-en" translate="no">“Those who spend their wealth by night and day, by stealth and openly, verily their reward is with their Lord, and no fear shall come upon them neither shall they grieve.”</blockquote>
         <figcaption>Al-Baqarah 2:274</figcaption>
       </figure>`;
-    $('#done-body').innerHTML = (settled ? '' : statusCardHtml()) + card + verse + next;
+    $('#done-body').innerHTML = (settled ? '' : statusCardHtml()) + card + (owed().fitr > 0 ? '<div id="family-card"></div>' : '') + verse + next;
+    renderFamilyCard();
   }
 
-  async function shareCard() {
-    const rows = obligationRows();
-    const W = 1080, H = 1350;
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const x = cv.getContext('2d');
-    try { await document.fonts.ready; } catch (e) { /* ignore */ }
-    const F = (w, size) => `${w} ${size}px 'Plus Jakarta Sans', system-ui, sans-serif`;
-    x.fillStyle = '#EDF7F0'; x.fillRect(0, 0, W, H);
-    const card = (cx, cy, cw, ch, r) => { x.beginPath(); x.moveTo(cx + r, cy); x.arcTo(cx + cw, cy, cx + cw, cy + ch, r); x.arcTo(cx + cw, cy + ch, cx, cy + ch, r); x.arcTo(cx, cy + ch, cx, cy, r); x.arcTo(cx, cy, cx + cw, cy, r); x.closePath(); };
-    x.fillStyle = '#fff'; card(80, 120, W - 160, H - 240, 40); x.fill();
-    const check = (cx, cy, rad, on) => {
-      x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2);
-      if (on) { x.fillStyle = '#4AA567'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = rad / 5; x.lineCap = 'round'; x.lineJoin = 'round';
-        x.beginPath(); x.moveTo(cx - rad * 0.4, cy + rad * 0.05); x.lineTo(cx - rad * 0.1, cy + rad * 0.35); x.lineTo(cx + rad * 0.45, cy - rad * 0.3); x.stroke(); }
-      else { x.strokeStyle = '#D4D4D4'; x.lineWidth = 4; x.stroke(); }
-    };
-    check(W / 2, 290, 70, true);
-    x.textAlign = 'center'; x.fillStyle = '#000';
-    x.font = F(700, 72); x.fillText('Settled', W / 2, 450);
-    x.font = F(500, 36); x.fillStyle = '#525252'; x.fillText(`Ramadan ${HIJRI_YEAR}`, W / 2, 510);
-    x.textAlign = 'left';
-    rows.forEach((r, i) => {
-      const y = 640 + i * 110;
-      x.fillStyle = '#E5E7EB'; x.fillRect(180, y - 62, W - 360, 2);
-      check(220, y, 26, r.state === 'ok');
-      x.fillStyle = '#000'; x.font = F(600, 44); x.fillText(r.label, 280, y + 15);
-    });
-    x.textAlign = 'center'; x.fillStyle = '#3B8A54'; x.font = F(600, 34);
-    x.fillText('My Ramadan dues are settled. Alhamdulillah.', W / 2, H - 250);
-    x.fillStyle = '#525252'; x.font = F(500, 28); x.fillText('Work out yours with Settled', W / 2, H - 195);
-    x.fillText(location.host, W / 2, H - 155);
-    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
-    if (!blob) { toast('Couldn’t make the picture on this browser. Take a screenshot of your Settled card instead.', 4500); return; }
-    const file = new File([blob], 'settled.png', { type: 'image/png' });
-    try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: 'My Ramadan dues are settled ✓', url: appUrl('') }); return; }
-    } catch (e) { if (e && e.name === 'AbortError') return; }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'settled.png';
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast('Saved your Settled card. Share it from your photos or downloads.', 4000);
-  }
+
 
   async function share() {
     const text = 'My Ramadan dues are settled ✓ Zakat, Zakat al-Fitr and missed fasts, all worked out and given. Work out yours:';
     const url = location.origin + location.pathname;
     try {
-      if (navigator.share) { await navigator.share({ title: 'Settled', text, url }); return; }
+      if (navigator.share) { await navigator.share({ title: 'Ada', text, url }); return; }
       await navigator.clipboard.writeText(`${text} ${url}`);
       toast('Copied. Paste it anywhere.');
-    } catch (e) { if (e && e.name !== 'AbortError') toast('Couldn’t share from this browser. Take a screenshot of your Settled card instead.', 4500); }
+    } catch (e) { if (e && e.name !== 'AbortError') toast('Couldn’t share from this browser. Take a screenshot of your Ada card instead.', 4500); }
+  }
+
+
+  // ---------- how to share it out: the slider ----------
+  function boostLvl() {
+    const b = state.schedule.boost;
+    if (b !== undefined && b !== null && b !== '') return Math.max(0, Math.min(3, Number(b) || 0));
+    return state.schedule.oddBoost === false ? 0 : 2; // older plans: the "double on odd nights" tick
+  }
+  const BOOST_LABELS = {
+    every: ['The same every night', 'A bit more on odd nights', 'Double on odd nights', 'Most on the 27th'],
+    odd: ['The same each night', 'A bit more on the 27th', 'More on the 27th', 'Most on the 27th'],
+  };
+  function boostHtml() {
+    const mode = state.schedule.mode;
+    const lvl = boostLvl();
+    const { map } = planStats();
+    const nights = giveNights();
+    const tot = nights.map((n) => r2((map[n] || []).reduce((t, g) => t + g.amount, 0)));
+    const max = Math.max(1, ...tot);
+    const bars = nights.map((n, i) => `<div class="bb ${n % 2 ? 'odd' : ''} ${n === 27 ? 'n27' : ''}" title="Night ${n}: ${esc(fmt(tot[i]))}"><div class="bw"><i style="height:${Math.max(4, Math.round((tot[i] / max) * 100))}%"></i></div><span>${n}</span></div>`).join('');
+    return `<div class="boost">
+      <label for="boost-range"><b>How to share it out</b> <span class="boost-word">${BOOST_LABELS[mode === 'odd' ? 'odd' : 'every'][lvl]}</span></label>
+      <input id="boost-range" type="range" min="0" max="3" step="1" value="${lvl}" data-boost aria-valuetext="${esc(BOOST_LABELS[mode === 'odd' ? 'odd' : 'every'][lvl])}" />
+      <div class="boost-ends muted small"><span>Even</span><span>More on odd nights</span><span>Most on the 27th</span></div>
+      ${state.cart.length ? `<div class="boost-bars" aria-hidden="true">${bars}</div>` : ''}
+    </div>`;
+  }
+
+  // ---------- Maghrib reminders ----------
+  // Sunset is worked out on the phone (NOAA method), so no keys or paid service are needed.
+  const CITIES = {
+    karachi: ['Karachi', 24.86, 67.01], lahore: ['Lahore', 31.55, 74.34], islamabad: ['Islamabad', 33.68, 73.05],
+    london: ['London', 51.51, -0.13], birmingham: ['Birmingham', 52.49, -1.89], manchester: ['Manchester', 53.48, -2.24],
+    paris: ['Paris', 48.86, 2.35], berlin: ['Berlin', 52.52, 13.40], amsterdam: ['Amsterdam', 52.37, 4.90],
+    newyork: ['New York', 40.71, -74.01], chicago: ['Chicago', 41.88, -87.63], houston: ['Houston', 29.76, -95.37],
+    losangeles: ['Los Angeles', 34.05, -118.24], toronto: ['Toronto', 43.65, -79.38], dubai: ['Dubai', 25.20, 55.27],
+    riyadh: ['Riyadh', 24.71, 46.68], cairo: ['Cairo', 30.04, 31.24], istanbul: ['Istanbul', 41.01, 28.98],
+    kualalumpur: ['Kuala Lumpur', 3.14, 101.69], jakarta: ['Jakarta', -6.21, 106.85], sydney: ['Sydney', -33.87, 151.21],
+  };
+  const DEFAULT_CITY = { PKR: 'karachi', GBP: 'london', EUR: 'paris', USD: 'newyork' };
+  function place() {
+    const p = state.schedule.place;
+    if (p && typeof p === 'string' && p.startsWith('geo:')) {
+      const [lat, lng] = p.slice(4).split(',').map(Number);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) return { name: 'My location', lat, lng };
+    }
+    const key = CITIES[p] ? p : DEFAULT_CITY[cur()];
+    return { key, name: CITIES[key][0], lat: CITIES[key][1], lng: CITIES[key][2] };
+  }
+  function placeOptions() {
+    const p = place();
+    const geo = String(state.schedule.place || '').startsWith('geo:');
+    return (geo ? `<option value="${esc(state.schedule.place)}" selected>My location</option>` : '') +
+      Object.keys(CITIES).map((k) => `<option value="${k}" ${!geo && p.key === k ? 'selected' : ''}>${esc(CITIES[k][0])}</option>`).join('');
+  }
+  function locate() {
+    if (!navigator.geolocation) { toast('This browser can’t share your location. Pick the nearest city instead.', 4000); return; }
+    navigator.geolocation.getCurrentPosition((pos) => {
+      state.schedule.place = `geo:${pos.coords.latitude.toFixed(2)},${pos.coords.longitude.toFixed(2)}`;
+      save(); renderSchedule(); toast('Got it. Reminders will be at sunset where you are.');
+    }, () => toast('Couldn’t get your location. Pick the nearest city instead.', 4000), { timeout: 10000, maximumAge: 3600000 });
+  }
+  // Sunset (Maghrib) for a calendar date at lat/lng, as an absolute time. Null near the poles.
+  function sunsetUTC(date, lat, lng) {
+    const rad = Math.PI / 180;
+    const N = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / DAY);
+    const lngHour = lng / 15;
+    const t = N + ((18 - lngHour) / 24);
+    const M = 0.9856 * t - 3.289;
+    let L = M + 1.916 * Math.sin(M * rad) + 0.020 * Math.sin(2 * M * rad) + 282.634; L = ((L % 360) + 360) % 360;
+    let RA = Math.atan(0.91764 * Math.tan(L * rad)) / rad; RA = ((RA % 360) + 360) % 360;
+    RA = (RA + (Math.floor(L / 90) * 90 - Math.floor(RA / 90) * 90)) / 15;
+    const sinDec = 0.39782 * Math.sin(L * rad);
+    const cosDec = Math.cos(Math.asin(sinDec));
+    const cosH = (Math.cos(90.833 * rad) - sinDec * Math.sin(lat * rad)) / (cosDec * Math.cos(lat * rad));
+    if (cosH < -1 || cosH > 1) return null;
+    const H = Math.acos(cosH) / rad / 15;
+    const T = H + RA - 0.06571 * t - 6.622;
+    const UT = (((T - lngHour) % 24) + 24) % 24;
+    return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) + UT * 3600000);
+  }
+  function maghribAt(d) {
+    const p = place();
+    const t = sunsetUTC(d, p.lat, p.lng);
+    if (!t) return null;
+    const m = new Date(t.getTime() + 2 * 60000); m.setUTCSeconds(0, 0); return m; // a couple of minutes after sunset
+  }
+  const utcStamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  function maghribPreview() {
+    const first = giveNights()[0];
+    const d = first ? nightDate(first) : null;
+    const m = d ? maghribAt(d) : null;
+    if (!m) return '';
+    const p = place();
+    // Show the time in the city's own clock, worked out from its longitude only when it isn't the phone's own place.
+    const t = m.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', hour12: false });
+    return `<p class="muted small">Night ${first} (${esc(dayLabel(d))}): Maghrib in ${esc(p.name)} is about <b>${t}</b> on this phone’s clock.</p>`;
+  }
+
+  // ---------- Zakat al-Fitr guard ----------
+  function eidLabel() { const e = localDate(state.settings.eidDate); return e ? dayLabel(e) : ''; }
+  function fitrWarningHtml() {
+    const o = owed();
+    if (!o.fitr) return '';
+    const left = leftBy(true).fitr;
+    if (left <= 0) return '';
+    const eid = localDate(state.settings.eidDate);
+    const daysToEid = eid ? Math.round((eid - today()) / DAY) : null;
+    if (daysToEid !== null && daysToEid < 0) return '';
+    const given = givenKeys();
+    let gifts = [];
+    let late = false;
+    if (state.schedule.mode === 'now') gifts = state.cart.filter((i) => i.type === 'fitr' && num(i.amount)).map((i) => ({ key: 'item-' + i.id, itemId: i.id, campaign: i.campaign, type: 'fitr', amount: num(i.amount) }));
+    else {
+      const { map } = planStats();
+      Object.keys(map).map(Number).forEach((n) => map[n].forEach((g) => {
+        if (g.type === 'fitr' && !given.has(g.key)) { gifts.push(g); if (nightDate(n) && nightDate(n) < today()) late = true; }
+      }));
+    }
+    const soon = daysToEid !== null && daysToEid <= 3;
+    if (!late && !soon) return '';
+    const when = daysToEid === 0 ? 'today, before Eid prayer' : daysToEid === 1 ? 'tomorrow morning, before Eid prayer' : `before Eid prayer (Eid is in ${daysToEid} days)`;
+    return `<div class="card fitr-guard" role="alert"><h2>Zakat al-Fitr is still to give</h2>
+      <p>${fmt(left)} is due ${when}. Give it now so it reaches families in time for Eid.</p>
+      ${gifts.length ? gifts.map((g) => giftRow(g, given)).join('') : '<a class="btn primary small" href="#cart">Choose a campaign for it</a>'}</div>`;
+  }
+
+  // ---------- campaigns that end or fill up: swap in a similar one ----------
+  let lastCheck = 0;
+  function swapNoticeHtml() {
+    const fresh = (state.swaps || []).filter((x) => !x.seen);
+    if (!fresh.length) return '';
+    return `<div class="card swap-note" role="status"><h2>We changed ${fresh.length === 1 ? 'a campaign' : `${fresh.length} campaigns`} in your plan</h2>
+      <ul>${fresh.map((x) => `<li>“${esc(x.from.title)}” ${x.reason === 'funded' ? 'is fully funded' : 'has ended'}, so Ada put in a similar ${x.type === 'zakat' || x.type === 'fitr' ? 'Zakat-verified ' : ''}campaign: ${campLink(x.to)}. Same amount, same nights.</li>`).join('')}</ul>
+      <div class="done-actions left"><button class="btn small primary" data-action="swaps-ok">OK</button> <a class="btn small" href="#cart">Choose a different one</a></div></div>`;
+  }
+  async function checkClosed() {
+    if (Date.now() - lastCheck < 30 * 60000 || !state.cart.length) return;
+    lastCheck = Date.now();
+    // Only campaigns that still have something left to give.
+    const givenFor = (id) => state.payments.filter((p) => p.scheduled && (p.scheduled.endsWith('-' + id) || p.scheduled === 'item-' + id)).reduce((t, p) => t + num(p.amount), 0);
+    const pending = state.cart.filter((i) => num(i.amount) > 0 && givenFor(i.id) < num(i.amount) - 0.005);
+    const ids = [...new Map(pending.map((i) => [i.campaign.id, { id: i.campaign.id, title: i.campaign.title }])).values()].slice(0, 12);
+    if (!ids.length) return;
+    let states;
+    try { states = (await getJSON(`/api/check?items=${encodeURIComponent(JSON.stringify(ids))}`)).states || {}; } catch (e) { return; }
+    const bad = pending.filter((i) => states[i.campaign.id] === 'ended' || states[i.campaign.id] === 'funded');
+    if (!bad.length) return;
+    let swapped = 0;
+    const pools = {};
+    for (const item of bad) {
+      try {
+        const old = item.campaign;
+        const key = `${item.type}|${(old.categories || [])[0] || ''}|${old.country || ''}`;
+        if (!pools[key]) {
+          const qs = new URLSearchParams({ type: item.type, pool: '1', causes: (old.categories || []).slice(0, 1).join(','), countries: old.country || '' });
+          const data = await getJSON(`/api/campaigns?${qs}`);
+          pools[key] = data.source === 'launchgood' ? data.campaigns : [];
+        }
+        const inCart = new Set(state.cart.map((x) => x.campaign.id));
+        const score = (c) => ((c.categories || []).some((k) => (old.categories || []).includes(k)) ? 2 : 0) + (c.country && c.country === old.country ? 2 : 0) + (c.zakatVerified ? 1 : 0);
+        const pick = pools[key]
+          .filter((c) => !inCart.has(String(c.id)) && (Number(c.fundedPercentage) || 0) < 100 && states[String(c.id)] !== 'ended')
+          .filter((c) => allowedTypes(c).includes(item.type) || item.type === 'sadaqah')
+          .sort((a, b) => score(b) - score(a))[0];
+        if (!pick) continue;
+        item.campaign = slim(pick);
+        state.swaps = [{ id: uid(), type: item.type, reason: states[old.id], from: { title: old.title, url: old.url }, to: { title: pick.title, url: pick.url }, at: new Date().toISOString(), seen: false }]
+          .concat(state.swaps || []).slice(0, 20);
+        swapped++;
+      } catch (e) { /* leave it as it is */ }
+    }
+    if (!swapped) return;
+    save(); route();
+    toast(swapped === 1 ? 'A campaign in your plan ended, so Ada swapped in a similar one.' : `${swapped} campaigns in your plan ended, so Ada swapped in similar ones.`, 4500);
+  }
+
+  // ---------- family Fitr by link ----------
+  let famMe = null;
+  function famRows() {
+    if (!state.family || !Array.isArray(state.family.rows)) state.family = { rows: [] };
+    if (!state.family.rows.length) state.family.rows.push({ name: 'Me', people: Number(state.fitr.people) || 1 });
+    return state.family.rows;
+  }
+  function famTotals() {
+    const per = num(state.settings.fitrPerPerson);
+    const people = famRows().reduce((t, r) => t + (Number(r.people) || 0), 0);
+    return { per, people, total: roundCur(per * people) };
+  }
+  function renderFamilySummary() {
+    const el = $('#fam-sum'); if (!el) return;
+    const t = famTotals();
+    const planned = Number(state.fitr.people) || 0;
+    el.innerHTML = `<b>${t.people} ${t.people === 1 ? 'person' : 'people'} · ${fmt(t.total)}</b> <span class="muted small">(${fmt(t.per)} each)</span>` +
+      (t.people !== planned ? `<p class="muted small">Your own plan counts ${planned}. That’s fine if others are paying for some of them.</p>` : '');
+  }
+  function renderFamilyCard() {
+    const el = $('#family-card'); if (!el) return;
+    const rows = famRows();
+    el.className = 'card family-card';
+    el.innerHTML = `<h2>Paying Zakat al-Fitr as a family?</h2>
+      <p class="muted small">Send one link to your family. They see what’s due for everyone and who pays for whom. No app or account needed.</p>
+      <div class="fam-rows">${rows.map((r, i) => `<div class="fam-row">
+        <label class="field slim"><span>Who pays</span><input data-fam="name" data-i="${i}" value="${esc(r.name)}" placeholder="Name" maxlength="40" /></label>
+        <label class="field slim narrow"><span>For how many</span><input data-fam="people" data-i="${i}" inputmode="numeric" value="${esc(r.people)}" /></label>
+        ${rows.length > 1 ? `<button class="icon-btn" data-action="fam-remove" data-i="${i}" aria-label="Remove">✕</button>` : ''}</div>`).join('')}</div>
+      <button class="link" data-action="fam-add">+ Add someone who pays</button>
+      <div id="fam-sum" class="fam-sum"></div>
+      <div class="done-actions left"><button class="btn primary small" data-action="fam-share">Share family link</button></div>
+      <p class="muted small">Names stay in the link itself. Ada doesn’t store them anywhere.</p>`;
+    renderFamilySummary();
+  }
+  const b64u = {
+    enc: (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+    dec: (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))))),
+  };
+  async function shareFamily() {
+    const t = famTotals();
+    if (!t.people || !t.per) { toast('Add how many people each person pays for, then try again.', 3500); return; }
+    const fc = state.cart.find((i) => i.type === 'fitr');
+    const data = { v: 1, c: cur(), per: t.per, eid: state.settings.eidDate,
+      rows: famRows().filter((r) => Number(r.people) > 0).map((r) => [String(r.name || '').trim().slice(0, 40), Number(r.people)]).slice(0, 12),
+      camp: fc ? { t: fc.campaign.title, u: fc.campaign.url } : null };
+    const url = appUrl('#family=' + b64u.enc(data));
+    const text = `Your Fitr for ${t.people} is ready: ${fmtIn(t.total, cur())} (${fmtIn(t.per, cur())} each). Please give before Eid prayer.`;
+    try {
+      if (navigator.share) { await navigator.share({ title: tx('Zakat al-Fitr for the family'), text: tx(text), url }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(`${tx(text)}\n${url}`); toast('Link copied. Paste it into your family chat.', 3500); }
+    catch (e) { prompt('Copy this link', url); }
+  }
+  function readFamily() {
+    const raw = (location.hash || '').replace(/^#family=/, '');
+    try {
+      const d = b64u.dec(raw);
+      const code = CURRENCIES[d.c] ? d.c : 'USD';
+      const per = Math.max(0, Math.min(1e7, Number(d.per) || 0));
+      const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, 12)
+        .map((r) => ({ name: String((r && r[0]) || '').slice(0, 40) || 'Someone', people: Math.max(0, Math.min(40, Math.round(Number(r && r[1]) || 0))) }))
+        .filter((r) => r.people > 0);
+      if (!per || !rows.length) return null;
+      const camp = d.camp && d.camp.u ? { title: String(d.camp.t || 'Zakat al-Fitr campaign').slice(0, 140), url: d.camp.u } : null;
+      return { code, per, rows, eid: localDate(d.eid), camp, key: raw.slice(-24) };
+    } catch (e) { return null; }
+  }
+  function renderFamilyView() {
+    const el = $('#family-body');
+    const f = readFamily();
+    if (!f) { el.innerHTML = '<div class="card empty-card"><h1>This link didn’t open</h1><p>It may have been cut short when it was copied. Ask for it to be sent again.</p><a class="btn primary" href="#start">Open Ada</a></div>'; return; }
+    const people = f.rows.reduce((t, r) => t + r.people, 0);
+    const money = (n) => fmtIn(f.code === 'PKR' ? Math.round(n) : r2(n), f.code);
+    const days = f.eid ? Math.round((f.eid - today()) / DAY) : null;
+    const eidLine = f.eid ? `Due before Eid prayer${days !== null && days >= 0 ? ` · Eid is ${days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`} (${esc(dayLabel(f.eid))})` : ''}` : 'Due before Eid prayer';
+    const give = f.camp ? `<a class="btn small primary" href="${esc(safeLink(f.camp.url))}" target="_blank" rel="noopener">Give</a>` : '<a class="btn small primary" href="https://www.launchgood.com" target="_blank" rel="noopener">Give on LaunchGood</a>';
+    el.innerHTML = `<div class="card tonight-card"><div class="night-sky">${NIGHT_SCENE}<div class="night-sky-text"><span class="eyebrow">Zakat al-Fitr · shared with Ada</span><h1>Your Fitr for ${people} is ready</h1></div></div>
+      <p class="lede"><b>${money(f.per * people)}</b> in all · ${money(f.per)} for each person. ${eidLine}.</p>
+      ${f.camp ? `<p class="muted small">Campaign: ${campLink(f.camp)}</p>` : ''}
+      ${f.rows.length > 1 || famMe === null ? '<h2 class="fam-h">Who pays for whom</h2>' : ''}
+      <div class="fam-list">${f.rows.map((r, i) => {
+        const k = `${f.key}-${i}`; const done = !!state.familyGiven[k]; const me = famMe === i;
+        return `<div class="gift ${done ? 'is-done' : ''} ${me ? 'me' : ''}"><div class="gift-main"><div class="t">${esc(r.name)}${me ? ' <span class="due-tag">You</span>' : ''}</div>
+          <div class="k">For ${r.people} ${r.people === 1 ? 'person' : 'people'}</div></div><span class="a">${money(f.per * r.people)}</span>
+          <div class="gift-actions">${done ? `<span class="done-tag">Given ✓</span> <button class="link" data-action="fam-given" data-k="${esc(k)}">Undo</button>`
+            : me ? `${give} <button class="btn small" data-action="copy-fam" data-amount="${f.per * r.people}" data-code="${f.code}">Copy amount</button> <button class="btn small" data-action="fam-given" data-k="${esc(k)}">Done</button>`
+            : `<button class="btn small" data-action="fam-me" data-i="${i}">This is me</button>`}</div></div>`;
+      }).join('')}</div>
+      <p class="muted small">Ticks are saved on this phone only.</p></div>
+      <div class="center"><a class="btn" href="#start">Work out my own with Ada</a></div>`;
+  }
+
+
+  // ---------- just tell Ada: speak or type, Ada fills everything in ----------
+  // The built-in reader (listen.js) only picks out facts. The tested rules engine does every sum.
+  const Lsn = window.AdaListen;
+  let heard = null;
+  let rec = null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function talkHint(msg) { const h = $('#talk-hint'); if (h) h.textContent = msg || ''; }
+  function initTalk() {
+    const mic = $('[data-action="mic"]');
+    if (!SR && mic) { mic.hidden = true; talkHint('Type it in. Speaking works in Chrome, Edge and Safari.'); }
+    else talkHint('Tap the mic and speak, or type. English for now.');
+  }
+  function toggleMic() {
+    if (!SR) return;
+    if (rec) { rec.stop(); return; }
+    const box = $('#talk-text');
+    const base = box.value.trim() ? box.value.trim() + ' ' : '';
+    rec = new SR();
+    rec.lang = /^en/i.test(navigator.language || '') ? navigator.language : 'en-GB';
+    rec.interimResults = true; rec.continuous = true;
+    let finalText = '';
+    rec.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) finalText += e.results[i][0].transcript + ' ';
+        else interim += e.results[i][0].transcript;
+      }
+      box.value = (base + finalText + interim).trim();
+    };
+    rec.onerror = (e) => { talkHint(e.error === 'not-allowed' ? 'Allow the microphone in your browser, or type instead.' : 'Couldn’t hear that. Try again, or type instead.'); };
+    rec.onend = () => {
+      rec = null; setMic(false);
+      if (box.value.trim()) talkGo();
+    };
+    try { rec.start(); setMic(true); talkHint('Listening… tap the mic again when you’re done.'); }
+    catch (e) { rec = null; setMic(false); talkHint('Couldn’t start the microphone. Type instead.'); }
+  }
+  function setMic(on) { const m = $('[data-action="mic"]'); if (m) { m.classList.toggle('on', on); m.setAttribute('aria-pressed', String(on)); m.setAttribute('aria-label', on ? 'Stop listening' : 'Speak'); } }
+
+  function talkGo() {
+    const text = $('#talk-text').value.trim();
+    if (!text) { talkHint('Say or type a sentence first.'); return; }
+    const f = Lsn.clean(Lsn.parse(text));
+    const intent = P.parseIntentKeywords(text.replace(/\b(hanafi|shafi'?i|maliki|hanbali)\s+school\b|\bschool of thought\b/gi, ' '));
+    f.causes = intent.causes; f.countries = intent.countries;
+    heard = f;
+    if (Lsn.isEmpty(f) && !f.causes.length && !f.countries.length) {
+      heard = null;
+      $('#talk-result').innerHTML = `<div class="heard empty"><p><b>I didn’t catch any amounts.</b> Try something like “I have 50,000 dollars in savings, we’re 4 people”. Say the amount and what it is: bank, gold, shares, debts.</p></div>`;
+      return;
+    }
+    showHeard();
+  }
+  const UNIT_WORD = { gram: 'g', tola: 'tola', ounce: 'oz' };
+  const FIELD_LABEL = { cash: 'Cash and bank', owedToYou: 'Money owed to you', crypto: 'Crypto', businessStock: 'Business stock', shares: 'Shares and funds', retirement: 'Pension', debtsDueNow: 'Debts due now' };
+  const SHORT_REASON = { temporary: 'illness, travel or period', permanent: 'can’t make them up', pregnancy: 'pregnant or breastfeeding', delayed: 'from last Ramadan, not made up', ateDeliberately: 'broke on purpose', intercourse: 'broke through intercourse' };
+  function heardRows(f) {
+    const code = f.currency || cur();
+    const money = (n) => fmtIn(n, code);
+    const rows = [];
+    if (f.currency && f.currency !== cur()) rows.push(['currency', 'Currency', CURRENCIES[f.currency].label]);
+    Lsn.MONEY_FIELDS.forEach((k) => { if (f[k]) rows.push([k, FIELD_LABEL[k], money(f[k])]); });
+    f.gold.forEach((g, i) => rows.push([`gold.${i}`, 'Gold', `${g.qty} ${UNIT_WORD[g.unit]}${g.unit === 'gram' ? '' : g.qty === 1 ? '' : 's'}${g.unit !== 'gram' ? ` (${r2(g.qty * Lsn.UNIT_GRAMS[g.unit])} g)` : ''}${g.karat ? `, ${g.karat} karat` : ', karat not said (I’ll use 22k)'}${g.worn ? ', worn' : ''}`]));
+    if (f.silver) rows.push(['silver', 'Silver', `${f.silver.qty} ${UNIT_WORD[f.silver.unit]}${f.silver.unit !== 'gram' ? ` (${r2(f.silver.qty * Lsn.UNIT_GRAMS[f.silver.unit])} g)` : ''}`]);
+    if (f.people) rows.push(['people', 'People you pay Zakat al-Fitr for', String(f.people)]);
+    f.fasts.forEach((x, i) => rows.push([`fasts.${i}`, 'Missed fasts', `${x.days} (${SHORT_REASON[x.reason]})`]));
+    if (f.school) rows.push(['school', 'School of thought', f.school === 'shafii' ? 'Shafi’i' : f.school[0].toUpperCase() + f.school.slice(1)]);
+    if (f.causes.length) rows.push(['causes', 'Causes you care about', f.causes.map((c) => P.CAUSES[c] || c).join(', ')]);
+    if (f.countries.length) rows.push(['countries', 'Places', f.countries.map((c) => (P.COUNTRY_NAMES[c] || c).replace(/^the /, '')).join(', ')]);
+    if (f.mode) rows.push(['mode', 'When to give', { every: 'Every night of the last 10', odd: 'Odd nights', now: 'All at once' }[f.mode]]);
+    return rows;
+  }
+  function dropFact(k) {
+    const f = heard;
+    if (k.startsWith('gold.')) f.gold.splice(Number(k.slice(5)), 1);
+    else if (k.startsWith('fasts.')) f.fasts.splice(Number(k.slice(6)), 1);
+    else if (k === 'causes' || k === 'countries') f[k] = [];
+    else f[k] = null;
+  }
+  // Put the facts into a copy of the plan (or the real one).
+  function applyFacts(target, f) {
+    const s = target;
+    if (f.currency && f.currency !== s.settings.currency) {
+      s.settings.currency = f.currency;
+      PRICE_KEYS.forEach((k) => { s.settings[k] = CURRENCIES[f.currency][k]; delete s.touched[k]; });
+    }
+    let wealth = false;
+    Lsn.MONEY_FIELDS.forEach((k) => { if (f[k]) { s.zakat[k] = String(f[k]); if (k !== 'debtsDueNow') wealth = true; } });
+    if (f.gold.length) { s.zakat.goldItems = f.gold.map((g) => ({ grams: String(r2(g.qty * Lsn.UNIT_GRAMS[g.unit])), karat: g.karat || 22, worn: !!g.worn })); wealth = true; }
+    if (f.silver) { s.zakat.silverGrams = String(r2(f.silver.qty * Lsn.UNIT_GRAMS[f.silver.unit])); wealth = true; }
+    if (wealth) s.applies.wealth = 'yes';
+    if (f.people) s.fitr.people = f.people;
+    if (f.fasts.length) { s.fasts.groups = f.fasts.map((x) => ({ days: String(x.days), reason: x.reason })); s.applies.fasts = 'yes'; }
+    if (f.cannotFast60 !== null) s.fasts.cannotFast60 = f.cannotFast60;
+    if (f.school) s.settings.school = f.school;
+    f.causes.forEach((c) => { if (!s.prefs.causes.includes(c)) s.prefs.causes.push(c); });
+    f.countries.forEach((c) => { if (!s.prefs.countries.includes(c)) s.prefs.countries.push(c); });
+    if (f.mode) s.schedule.mode = f.mode;
+    return s;
+  }
+  function previewOwed(f) {
+    const real = state;
+    try { state = applyFacts(clone(real), f); return { o: owed(), code: cur(), z: zakatResult() }; }
+    finally { state = real; }
+  }
+  function showHeard() {
+    const f = heard;
+    const rows = heardRows(f);
+    const pv = previewOwed(f);
+    const money = (n) => (state.hideAmounts ? '••••' : fmtIn(n, pv.code));
+    const owedRows = TYPES.filter((t) => pv.o[t] > 0).map((t) => `<li><span>${LABEL[t]}</span><b>${money(pv.o[t])}</b></li>`).join('');
+    const total = TYPES.reduce((t, k) => t + pv.o[k], 0);
+    const wealthNote = (Lsn.MONEY_FIELDS.some((k) => f[k]) || f.gold.length || f.silver) && !pv.o.zakat
+      ? '<p class="muted small">No Zakat is due on what you said: it’s below the nisab (the minimum amount).</p>' : '';
+    $('#talk-result').innerHTML = `<div class="heard">
+      <h3>Here’s what I heard</h3>
+      <ul class="heard-list">${rows.map(([k, label, v]) => `<li><span class="hl">${esc(label)}</span><span class="hv">${esc(v)}</span><button class="icon-btn" data-action="talk-drop" data-k="${esc(k)}" aria-label="Remove ${esc(label)}">✕</button></li>`).join('')}</ul>
+      <p class="muted small">Wrong? Tap ✕ to drop it, or change the words above and tap Work it out again.</p>
+      ${total ? `<h3>What you owe</h3><ul class="owe-mini">${owedRows}<li class="tot"><span>In all</span><b>${money(total)}</b></li></ul>` : '<p class="muted small">Nothing owed from what you said yet.</p>'}
+      ${wealthNote}
+      <div class="done-actions left">
+        ${total ? '<button class="btn primary" data-action="talk-apply" data-next="plan">Looks right: plan my giving</button>' : ''}
+        <button class="btn" data-action="talk-apply" data-next="owe">Check the details</button>
+        <button class="link" data-action="talk-reset">Start again</button>
+      </div>
+      <p class="muted small">This assumes you’ve had your savings for a full lunar year. You can change anything on the next screens.</p>
+    </div>`;
+  }
+  async function talkApply(next) {
+    if (!heard) return;
+    const before = { code: cur(), owed: owed() };
+    applyFacts(state, heard);
+    if (before.code !== cur() && state.cart.length) rescaleGiving(before);
+    state.welcomed = true;
+    heard = null;
+    save(); hydrate();
+    $('#talk-result').innerHTML = '';
+    if (next === 'owe') { go('owe'); toast('Filled in from what you said. Check each part.', 3500); return; }
+    go('plan');
+  }
+
+
+  // ---------- your plan: one screen ----------
+  let autoTried = false;
+  const ICON = { zakat: '◆', fitr: '☾', fidya: '🍲', kaffarah: '🤲', sadaqah: '♡' };
+  function obligationTiles() {
+    const o = owed();
+    const z = zakatResult();
+    const fr = fitrResult();
+    const fa = fastsResult();
+    const p = paid(true);
+    const tiles = [];
+    const tile = (t, amount, line, extra) => {
+      const given = p[t] || 0;
+      return `<a class="otile reveal" href="#owe" data-type="${t}"><span class="oicon" aria-hidden="true">${ICON[t]}</span>
+        <span class="olabel">${LABEL[t]}${extra || ''}</span>
+        <span class="oamt">${fmt(amount)}</span>
+        <span class="oline">${line}</span>
+        ${given ? `<span class="ogiven">${fmt(Math.min(given, amount))} given</span>` : ''}</a>`;
+    };
+    if (o.zakat) tiles.push(tile('zakat', o.zakat, `2.5% of the ${fmt(z.net)} you have`));
+    else if (state.applies.wealth === 'yes' && z.gross > 0) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.zakat}</span><span class="olabel">Zakat</span><span class="oamt">Nothing due</span><span class="oline">What you have is below the nisab (the minimum)</span></a>`);
+    if (o.fitr) tiles.push(tile('fitr', o.fitr, `${fr.people} ${fr.people === 1 ? 'person' : 'people'} × ${fmt(fr.perPerson)}`, ' <span class="due-tag">Before Eid</span>'));
+    if (o.fidya) tiles.push(tile('fidya', o.fidya, 'One meal for each day you can’t make up'));
+    if (o.kaffarah) tiles.push(tile('kaffarah', o.kaffarah, `Feeding 60 people${fa.kaffarahDays > 1 ? ` × ${fa.kaffarahDays}` : ''}, as you can’t fast`));
+    if (fa.kaffarahDays && !state.fasts.cannotFast60) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.kaffarah}</span><span class="olabel">Kaffarah</span><span class="oamt">Nothing to pay</span><span class="oline">Fast 60 days in a row${fa.kaffarahDays > 1 ? ` (× ${fa.kaffarahDays})` : ''}. Can’t? Tap to change.</span></a>`);
+    if (fa.makeUp) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">☪</span><span class="olabel">Make-up fasts</span><span class="oamt">${fa.makeUp} to fast</span><span class="oline">Nothing to pay. Fast them before next Ramadan.</span></a>`);
+    return tiles.join('');
+  }
+  function planCard(i) {
+    const img = safeImg(i.campaign.image);
+    const other = inCampaignCurrency(num(i.amount), i.campaign.currency);
+    return `<article class="pcard" data-id="${esc(i.id)}">
+      <div class="pimg" ${img ? `style="background-image:url('${esc(img)}'), linear-gradient(135deg, #1D4B35, #4AA567)"` : ''}><span class="ptype t-${esc(i.type)}">${LABEL[i.type]}</span></div>
+      <div class="pbody">
+        ${campLink(i.campaign)}
+        <span class="porg" translate="no">${esc(i.campaign.org || '')}</span>
+        <div class="pfoot"><span class="pamt">${fmt(num(i.amount))}${other ? `<small>${esc(other)}</small>` : ''}</span>
+          <span class="pacts"><button class="icon-btn" data-action="swap-item" data-id="${esc(i.id)}" aria-label="Swap for another campaign" title="Swap for another campaign">↻</button>
+          <button class="icon-btn" data-action="remove-item" data-id="${esc(i.id)}" aria-label="Remove" title="Remove">✕</button></span></div>
+      </div></article>`;
+  }
+  function renderPlan() {
+    const el = $('#plan-body');
+    const o = owed();
+    const total = sum(o);
+    const left = leftBy(true);
+    const p = paid(true);
+    const paidTotal = TYPES.reduce((t, k) => t + Math.min(p[k], o[k]), 0);
+    if (!total) {
+      el.innerHTML = `<div class="band plan-hero"><div class="plan-head"><span class="eyebrow">Your plan</span><h1>Nothing is owed yet</h1>
+        <p class="lede">Tell Ada about your savings, your household and any missed fasts.</p>
+        <div class="done-actions left"><a class="btn primary big" href="#start">Tell Ada</a> <a class="btn" href="#owe">Fill in the details</a></div></div>
+        <div class="otiles">${obligationTiles()}</div></div>`;
+      renderBar();
+      return;
+    }
+    const c = cartBy();
+    const uncoveredTotal = TYPES.reduce((t, k) => t + Math.max(0, r2(leftBy(false)[k] - c[k])), 0);
+    if (!autoTried && uncoveredTotal > 0.5 && !suggesting) { autoTried = true; suggest(true); }
+    const items = state.cart.filter((i) => num(i.amount) > 0);
+    const cards = suggesting && !items.length
+      ? '<article class="pcard skel"></article><article class="pcard skel"></article><article class="pcard skel"></article>'
+      : items.map(planCard).join('');
+    const coverage = uncoveredTotal > 0.5
+      ? `<span class="pill warn">${fmt(uncoveredTotal)} still to place</span>`
+      : '<span class="pill ok">Everything is placed ✓</span>';
+    const mode = state.schedule.mode;
+    const opt = (v, t, d) => `<button class="${mode === v ? 'on' : ''}" data-action="mode" data-value="${v}" aria-pressed="${mode === v}"><b>${t}</b>${d}</button>`;
+    const first = giveNights()[0];
+    const fd = first ? nightDate(first) : null;
+    const days = fd ? Math.round((fd - today()) / DAY) : null;
+    el.innerHTML = `${swapNoticeHtml()}${fitrWarningHtml()}
+      <div class="band plan-hero">
+        <div class="plan-head reveal"><span class="eyebrow">Your plan · Ramadan 1448</span>
+          <h1>You owe <span class="count" data-to="${total}">${fmt(total)}</span></h1>
+          <p class="lede">${paidTotal ? `${fmt(paidTotal)} already given, so <b>${fmt(sum(left))}</b> is left. ` : ''}Tap any part to see how it was worked out.</p></div>
+        <div class="otiles">${obligationTiles()}</div>
+        <p class="plan-links"><a href="#given">Already given some? Add it</a><a href="#owe">Change the details</a></p>
+      </div>
+      <div class="band where-band">
+        <div class="band-head reveal"><div><h2>Where it goes</h2><p class="muted small">Zakat and Zakat al-Fitr only go to Zakat-verified campaigns. Tap a name to see it on LaunchGood.</p></div>${coverage}</div>
+        <div class="carousel" tabindex="0" aria-label="Campaigns in your plan">${cards}
+          <a class="pcard addcard" href="#cart"><span aria-hidden="true">＋</span><b>Add or browse campaigns</b><span class="muted small">Choose your own, or change amounts</span></a></div>
+        ${suggesting ? '<p class="muted small">Ada is picking campaigns for you…</p>' : ''}
+      </div>
+      <div class="band when-band">
+        <div class="band-head reveal"><div><h2>When you give</h2><p class="muted small">${mode === 'now' ? 'All at once, whenever you’re ready.' : `One or two gifts a night.${days > 0 ? ` Your first night is in <b>${days} day${days === 1 ? '' : 's'}</b>.` : ''}`}</p></div></div>
+        <div class="mode three">${opt('every', 'Every night', 'Nights 21 to 29')}${opt('odd', 'Odd nights', '21, 23, 25, 27, 29')}${opt('now', 'All at once', 'Give it all now')}</div>
+        ${mode !== 'now' && items.length ? boostHtml() : ''}
+        ${mode !== 'now' && items.length ? `<div class="remind-inline"><span class="muted small">A reminder at Maghrib on each giving night, in your calendar.</span><button class="btn small" data-action="calendar">Add reminders</button></div>` : ''}
+      </div>`;
+    renderBar();
+    requestAnimationFrame(() => { countUp(); reveal(); });
+  }
+  function savePlan() {
+    if (!state.cart.length) { toast('Add at least one campaign first.'); return; }
+    state.planSaved = true; save();
+    go(state.schedule.mode === 'now' ? 'schedule' : 'tonight');
+    setTimeout(() => toast('Plan saved. Ada will be here each night.', 3500), 300);
+  }
+  const poolCache = {};
+  async function swapItem(id, btn) {
+    const item = state.cart.find((x) => x.id === id);
+    if (!item) return;
+    const card = btn && btn.closest('.pcard'); if (card) card.classList.add('swapping');
+    try {
+      const key = item.type;
+      if (!poolCache[key]) {
+        const qs = new URLSearchParams({ type: key === 'sadaqah' ? 'sadaqah' : key, pool: '1', causes: state.prefs.causes.join(','), countries: state.prefs.countries.join(',') });
+        const data = await getJSON(`/api/campaigns?${qs}`);
+        if (data.source !== 'launchgood') throw new Error('unavailable');
+        poolCache[key] = data.campaigns;
+      }
+      const inCart = new Set(state.cart.map((x) => x.campaign.id));
+      const options = poolCache[key].filter((c) => !inCart.has(String(c.id)) && (key === 'sadaqah' || allowedTypes(c).includes(key)));
+      if (!options.length) { toast('No other campaigns match right now. Tap “Add or browse campaigns” to choose one.', 4000); if (card) card.classList.remove('swapping'); return; }
+      const pick = options[Math.floor(Math.random() * Math.min(options.length, 6))];
+      item.campaign = slim(pick); item.why = '';
+      save(); renderPlan();
+      const fresh = $(`.pcard[data-id="${CSS.escape(id)}"]`); if (fresh) fresh.classList.add('swapped');
+      toast(`Swapped in “${pick.title}”`);
+    } catch (e) {
+      if (card) card.classList.remove('swapping');
+      toast('Campaigns couldn’t load. If Ada was asleep, it can take a minute to wake up. Try again.', 4000);
+    }
+  }
+  // Numbers that count up, and sections that rise in as they appear.
+  function countUp() {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $$('.count[data-to]').forEach((el) => {
+      if (el.dataset.done === el.dataset.to || state.hideAmounts) return;
+      el.dataset.done = el.dataset.to;
+      const to = Number(el.dataset.to); if (reduce || !to) { el.textContent = fmt(to); return; }
+      const t0 = performance.now(); const dur = 900;
+      const step = (t) => { const k = Math.min(1, (t - t0) / dur); const e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(cur() === 'PKR' ? Math.round(to * e) : r2(to * e)); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  let io;
+  function reveal() {
+    const els = $$('.reveal:not(.in)');
+    if (!('IntersectionObserver' in window)) { els.forEach((e) => e.classList.add('in')); return; }
+    if (!io) io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }), { threshold: 0, rootMargin: '0px 0px -40px 0px' });
+    els.forEach((e) => io.observe(e));
   }
 
   // ---------- misc ----------
@@ -987,11 +1693,26 @@
   }
 
   window.addEventListener('hashchange', route);
+  document.addEventListener('ada:lang', () => route());
+  // A converted leftover gift shouldn't cover more than is owed for its type.
+  if (state.cart.some((i) => i.fixLeftover)) {
+    const left = leftBy(false);
+    state.cart.filter((i) => i.fixLeftover).forEach((i) => {
+      if (TYPES.includes(i.type)) {
+        const others = state.cart.filter((x) => x !== i && x.type === i.type).reduce((n, x) => n + num(x.amount), 0);
+        const room = Math.max(0, left[i.type] - others);
+        if (room > 0) i.amount = roundCur(Math.min(num(i.amount), room));
+      }
+      delete i.fixLeftover;
+    });
+    save();
+  }
   hydrate();
+  initTalk();
   applyHide();
   // Coming back with a plan: open tonight's list during the nights, or your progress otherwise.
-  if (!location.hash && state.cart.length && state.welcomed) {
-    location.replace('#' + (nightNow() && state.schedule.mode !== 'now' ? 'tonight' : 'done'));
+  if (!location.hash && state.cart.length) {
+    location.replace('#' + (state.planSaved ? (nightNow() && state.schedule.mode !== 'now' ? 'tonight' : 'done') : 'plan'));
   }
   route();
 })();
