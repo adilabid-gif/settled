@@ -525,6 +525,14 @@
     'Follow my school instead': ['اتّبع مذهبي بدلًا من ذلك', 'میرے مسلک کے مطابق کریں', 'Suivre plutôt mon école', 'Mezhebime göre yap'],
     'Your school doesn’t count gold you wear regularly.': ['مذهبك لا يحتسب الذهب الملبوس بانتظام.', 'آپ کا مسلک باقاعدہ پہنے جانے والے سونے کو شمار نہیں کرتا۔', 'Votre école ne compte pas l’or porté régulièrement.', 'Mezhebiniz düzenli takılan altını saymaz.'],
     'Count it anyway': ['احتسبه على أي حال', 'پھر بھی شمار کریں', 'Le compter quand même', 'Yine de say'],
+    'Breaking a fast on purpose needs Kaffarah: fasting 60 days in a row. Can you?': ['الإفطار عمدًا يوجب الكفارة: صيام 60 يومًا متتابعة. هل تستطيع؟', 'جان بوجھ کر روزہ توڑنے پر کفارہ ہے: لگاتار 60 روزے۔ کیا آپ رکھ سکتے ہیں؟', 'Rompre un jeûne volontairement demande une Kaffara : jeûner 60 jours d’affilée. Le pouvez-vous ?', 'Orucu bilerek bozmak kefaret gerektirir: art arda 60 gün oruç. Tutabilir misiniz?'],
+    'Yes, I’ll fast 60 days': ['نعم، سأصوم 60 يومًا', 'جی ہاں، 60 روزے رکھوں گا/گی', 'Oui, je jeûnerai 60 jours', 'Evet, 60 gün oruç tutacağım'],
+    'No, I’ll feed 60 people': ['لا، سأطعم 60 مسكينًا', 'نہیں، 60 مسکینوں کو کھانا کھلاؤں گا/گی', 'Non, je nourrirai 60 personnes', 'Hayır, 60 kişiyi doyuracağım'],
+    'Fast 60 days in a row.': ['صيام 60 يومًا متتابعة.', 'لگاتار 60 روزے۔', 'Jeûner 60 jours d’affilée.', 'Art arda 60 gün oruç.'],
+    'Can’t? Tap to change.': ['لا تستطيع؟ اضغط للتغيير.', 'نہیں رکھ سکتے؟ بدلنے کے لیے دبائیں۔', 'Impossible ? Touchez pour changer.', 'Tutamıyor musunuz? Değiştirmek için dokunun.'],
+    'Cash': ['النقد', 'نقدی', 'Espèces', 'Nakit'],
+    'Shares': ['الأسهم', 'حصص', 'Actions', 'Hisseler'],
+    'Debts': ['الديون', 'قرض', 'Dettes', 'Borçlar'],
   };
 
   // Words that stay as they are in every language (brand names, currency code).
@@ -628,6 +636,10 @@
     [/^(.+) already given, so$/, { ar: 'أُعطي $1 سابقًا، والمتبقي', ur: '$1 پہلے دیا جا چکا، اس لیے', fr: '$1 déjà donné ;', tr: '$1 zaten verildi;' }],
     [/^Your Ramadan dues are settled\. May Allah accept it from you\. Plus (.+) of extra charity\.$/, { ar: 'أدّيت ما عليك في رمضان. تقبّل الله منك. وفوق ذلك $1 صدقة إضافية.', ur: 'آپ کے رمضان کے واجبات ادا ہو گئے۔ اللہ قبول فرمائے۔ اس کے علاوہ $1 اضافی صدقہ۔', fr: 'Vos obligations du Ramadan sont réglées. Qu’Allah l’accepte de vous. En plus, $1 d’aumône supplémentaire.', tr: 'Ramazan borçlarınız ödendi. Allah kabul etsin. Ayrıca $1 ek sadaka.' }],
     [/^What you own \((.+)\) is below the nisab of (.+)\.$/, { ar: 'ما تملكه ($1) دون النصاب البالغ $2.', ur: 'آپ کی ملکیت ($1) نصاب $2 سے کم ہے۔', fr: 'Ce que vous possédez ($1) est sous le nisab de $2.', tr: 'Malınız ($1), $2 tutarındaki nisabın altında.' }],
+    [/^Fast 60 days in a row, once for each of the (\d+) days broken\. Hanafi scholars say once covers them all\.$/, { ar: 'صيام 60 يومًا متتابعة، مرة عن كل يوم من الأيام الـ$1 التي أُفطرت. ويرى الحنفية أن مرة واحدة تكفي عنها كلها.', ur: 'لگاتار 60 روزے، توڑے گئے $1 دنوں میں سے ہر ایک کے لیے ایک بار۔ حنفی علما کے نزدیک ایک بار سب کے لیے کافی ہے۔', fr: 'Jeûner 60 jours d’affilée, une fois pour chacun des $1 jours rompus. Les hanafites disent qu’une seule fois suffit pour tous.', tr: 'Bozulan $1 günün her biri için bir kez art arda 60 gün oruç. Hanefî âlimlere göre bir kez hepsine yeter.' }],
+    [/^Fast 60 days in a row, once\. In the Hanafi school one Kaffarah covers all (\d+) days\.$/, { ar: 'صيام 60 يومًا متتابعة، مرة واحدة. في المذهب الحنفي تكفي كفارة واحدة عن الأيام الـ$1 كلها.', ur: 'لگاتار 60 روزے، ایک بار۔ حنفی مسلک میں ایک کفارہ تمام $1 دنوں کے لیے کافی ہے۔', fr: 'Jeûner 60 jours d’affilée, une seule fois. Dans l’école hanafite, une Kaffara couvre les $1 jours.', tr: 'Bir kez art arda 60 gün oruç. Hanefî mezhebinde tek kefaret $1 günün hepsine yeter.' }],
+    [/^(Cash|Gold|Silver|Crypto|Business stock|Pension|Shares|Money owed to you|Debts) (.+)$/, { ar: '{1} $2', ur: '{1} $2', fr: '{1} $2', tr: '{1} $2' }],
+    [/^Kaffarah doesn’t replace these: still make up the (\d+) days before next Ramadan\.$/, { ar: 'الكفارة لا تُغني عن القضاء: ما زال عليك قضاء الأيام الـ$1 قبل رمضان القادم.', ur: 'کفارہ قضا کی جگہ نہیں لیتا: اگلے رمضان سے پہلے $1 روزوں کی قضا پھر بھی کرنی ہے۔', fr: 'La Kaffara ne les remplace pas : rattrapez quand même les $1 jours avant le prochain Ramadan.', tr: 'Kefaret bunların yerini tutmaz: $1 günü yine de gelecek Ramazan’dan önce kaza edin.' }],
     [/^(.+):$/, { ar: '{1}:', ur: '{1}:', fr: '{1} :', tr: '{1}:' }, (m) => !!lookup(m[1])],
   ];
 

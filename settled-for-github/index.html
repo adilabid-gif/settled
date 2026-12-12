@@ -106,6 +106,13 @@
             <label for="q-fast-days"><b>Missed fasts</b><span class="muted small">From this Ramadan or last. 0 if none.</span></label>
             <div class="qrow"><input id="q-fast-days" inputmode="numeric" placeholder="0" aria-label="How many fasts" />
               <select id="q-fast-reason" aria-label="Why"></select></div>
+            <div id="q-kaff" class="q-kaff" hidden>
+              <span class="muted small">Breaking a fast on purpose needs Kaffarah: fasting 60 days in a row. Can you?</span>
+              <div class="seg" role="group" aria-label="Kaffarah">
+                <button type="button" data-action="q-kaff" data-v="fast" aria-pressed="true">Yes, I’ll fast 60 days</button>
+                <button type="button" data-action="q-kaff" data-v="feed" aria-pressed="false">No, I’ll feed 60 people</button>
+              </div>
+            </div>
           </div>
         </div>
         <details class="more-opts">

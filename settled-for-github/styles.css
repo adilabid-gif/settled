@@ -727,3 +727,18 @@ html[dir="rtl"] .hero-lanterns { right: auto; left: 24px; }
 /* amounts and numbers keep their own direction inside Arabic and Urdu text */
 html[dir="rtl"] .a, html[dir="rtl"] .amt, html[dir="rtl"] .raised b, html[dir="rtl"] input[type="number"], html[dir="rtl"] input[inputmode] { unicode-bidi: plaintext; }
 .carousel { position: relative; }
+
+/* quick form Kaffarah choice and Zakat tile breakdown */
+.q-kaff { display: grid; gap: 8px; }
+.q-kaff .seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.q-kaff .seg button { flex: 1 1 140px; padding: 8px 12px; }
+.q-kaff .seg button[aria-pressed="true"] { background: var(--ink-2); color: #fff; border-color: var(--ink-2); }
+.obreak { display: block; margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--muted); }
+
+/* amount on each giving-night bar */
+.boost-bars { height: 92px; }
+.bb .bv { font-size: 10px; line-height: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bb.n27 .bv { color: #8A5A00; }
+@media (max-width: 400px) { .boost-bars { gap: 3px; } .bb .bv { font-size: 9px; } }
+html[dir="rtl"] .bb .bv { direction: ltr; unicode-bidi: isolate; }
+.bb .bw { flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }

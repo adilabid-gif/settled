@@ -308,6 +308,7 @@
   });
   document.addEventListener('change', (e) => {
     const el = e.target;
+    if (el.id === 'q-fast-reason' || el.dataset.path === 'settings.school') syncKaff();
     if (el.tagName === 'SELECT' && el.dataset.path) { el.dispatchEvent(new Event('input', { bubbles: true })); return; }
     if (el.type === 'checkbox' && (el.dataset.path || el.dataset.gold !== undefined)) { el.dispatchEvent(new Event('input', { bubbles: true })); return; }
     if (el.dataset.cartAmount !== undefined) {
@@ -330,6 +331,7 @@
     if (a === 'next') { if (current() === 'plan') savePlan(); else go('plan'); }
     else if (a === 'back') go('plan');
     else if (a === 'quick-go') quickGo();
+    else if (a === 'q-kaff') { state.fasts.cannotFast60 = btn.dataset.v === 'feed'; save(); syncKaff(); }
     else if (a === 'example') { $('#talk-text').value = btn.dataset.text; talkGo(); }
     else if (a === 'swap-item') swapItem(btn.dataset.id, btn);
     else if (a === 'save-plan') savePlan();
@@ -418,6 +420,14 @@
 
   // ---------- 1. start ----------
   function renderPeople() { $$('.people-out').forEach((o) => { o.textContent = Number(state.fitr.people) || 0; }); }
+  // Quick form: when a fast was broken on purpose, ask right there: fast 60 days (the default) or feed 60 people.
+  function syncKaff() {
+    const box = $('#q-kaff'); if (!box) return;
+    const reason = $('#q-fast-reason').value;
+    const sch = state.settings.school;
+    box.hidden = !(reason === 'intercourse' || (reason === 'ateDeliberately' && sch !== 'shafii' && sch !== 'hanbali'));
+    $$('#q-kaff [data-action="q-kaff"]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === 'feed') === !!state.fasts.cannotFast60)));
+  }
   function renderStart() {
     const st = $('#start-status');
     st.innerHTML = state.cart.length ? `<div class="welcome-back"><span>Welcome back. Your plan is saved.</span><a class="btn small primary" href="#plan">Open my plan</a></div>` : '';
@@ -428,6 +438,7 @@
     const fg = state.fasts.groups[0];
     if (fg && document.activeElement !== $('#q-fast-days')) { $('#q-fast-days').value = fg.days; sel.value = fg.reason; }
     renderPeople();
+    syncKaff();
   }
   // "Prefer to tap?": the four quick answers become the plan.
   function quickGo() {
@@ -1137,6 +1148,14 @@
     every: ['The same every night', 'A bit more on odd nights', 'Double on odd nights', 'Most on the 27th'],
     odd: ['The same each night', 'A bit more on the 27th', 'More on the 27th', 'Most on the 27th'],
   };
+  // Short amount for a small label: $174, £1.2k, 7.1k (rupees, no room for "Rs").
+  function shortAmt(v) {
+    if (state.hideAmounts) return '•';
+    const sym = C().sym.length === 1 ? C().sym : '';
+    const n = Number(v) || 0;
+    const t = n >= 1e6 ? `${+(n / 1e6).toFixed(1)}m` : n >= 1000 ? `${+(n / 1000).toFixed(n >= 1e4 ? 0 : 1)}k` : String(Math.round(n));
+    return sym + t;
+  }
   function boostHtml() {
     const mode = state.schedule.mode;
     const lvl = boostLvl();
@@ -1144,7 +1163,7 @@
     const nights = giveNights();
     const tot = nights.map((n) => r2((map[n] || []).reduce((t, g) => t + g.amount, 0)));
     const max = Math.max(1, ...tot);
-    const bars = nights.map((n, i) => `<div class="bb ${n % 2 ? 'odd' : ''} ${n === 27 ? 'n27' : ''}" title="Night ${n}: ${esc(fmt(tot[i]))}"><div class="bw"><i style="height:${Math.max(4, Math.round((tot[i] / max) * 100))}%"></i></div><span>${n}</span></div>`).join('');
+    const bars = nights.map((n, i) => `<div class="bb ${n % 2 ? 'odd' : ''} ${n === 27 ? 'n27' : ''}" title="Night ${n}: ${esc(fmt(tot[i]))}"><div class="bw"><b class="bv">${shortAmt(tot[i])}</b><i style="height:${Math.max(4, Math.round((tot[i] / max) * 78))}%"></i></div><span>${n}</span></div>`).join('');
     return `<div class="boost">
       <label for="boost-range"><b>How to share it out</b> <span class="boost-word">${BOOST_LABELS[mode === 'odd' ? 'odd' : 'every'][lvl]}</span></label>
       <input id="boost-range" type="range" min="0" max="3" step="1" value="${lvl}" data-boost aria-valuetext="${esc(BOOST_LABELS[mode === 'odd' ? 'odd' : 'every'][lvl])}" />
@@ -1556,13 +1575,16 @@
         <span class="oline">${line}</span>
         ${given ? `<span class="ogiven">${fmt(Math.min(given, amount))} given</span>` : ''}</a>`;
     };
-    if (o.zakat) tiles.push(tile('zakat', o.zakat, `2.5% of the ${fmt(z.net)} you have`));
+    const SHORT = { 'Cash and bank savings': 'Cash', Gold: 'Gold', Silver: 'Silver', Crypto: 'Crypto', 'Business stock for sale': 'Business stock', 'Retirement accounts': 'Pension' };
+    const parts = z.lines.map((l) => `<span>${esc(SHORT[l.label] || (/^Shares/.test(l.label) ? 'Shares' : /^Money owed/.test(l.label) ? 'Money owed to you' : l.label))} ${fmt(l.amount)}</span>`)
+      .concat(z.debts ? [`<span>Debts −${fmt(z.debts)}</span>`] : []);
+    if (o.zakat) tiles.push(tile('zakat', o.zakat, `2.5% of the ${fmt(z.net)} you have` + (parts.length > 1 ? `<span class="obreak">${parts.join(' + ')}</span>` : '')));
     else if (state.applies.wealth === 'yes' && z.gross > 0) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.zakat}</span><span class="olabel">Zakat</span><span class="oamt">Nothing due</span><span class="oline">What you have is below the nisab (the minimum)</span></a>`);
     if (o.fitr) tiles.push(tile('fitr', o.fitr, `${fr.people} ${fr.people === 1 ? 'person' : 'people'} × ${fmt(fr.perPerson)}`, ' <span class="due-tag">Before Eid</span>'));
     if (o.fidya) tiles.push(tile('fidya', o.fidya, 'One meal for each day you can’t make up'));
     if (o.kaffarah) tiles.push(tile('kaffarah', o.kaffarah, `Feeding 60 people${fa.kaffarahDays > 1 ? ` × ${fa.kaffarahDays}` : ''}, as you can’t fast`));
-    if (fa.kaffarahDays && !state.fasts.cannotFast60) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.kaffarah}</span><span class="olabel">Kaffarah</span><span class="oamt">Nothing to pay</span><span class="oline">Fast 60 days in a row${fa.kaffarahDays > 1 ? ` (× ${fa.kaffarahDays})` : ''}. Can’t? Tap to change.</span></a>`);
-    if (fa.makeUp) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">☪</span><span class="olabel">Make-up fasts</span><span class="oamt">${fa.makeUp} to fast</span><span class="oline">Nothing to pay. Fast them before next Ramadan.</span></a>`);
+    if (fa.kaffarahDays && !state.fasts.cannotFast60) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">${ICON.kaffarah}</span><span class="olabel">Kaffarah</span><span class="oamt">Nothing to pay</span><span class="oline"><span>${kaffLine(fa)}</span> <span>Can’t? Tap to change.</span></span></a>`);
+    if (fa.makeUp) tiles.push(`<a class="otile soft reveal" href="#owe"><span class="oicon" aria-hidden="true">☪</span><span class="olabel">Make-up fasts</span><span class="oamt">${fa.makeUp} to fast</span><span class="oline">${fa.kaffarahDays ? `Kaffarah doesn’t replace these: still make up the ${fa.makeUp} days before next Ramadan.` : 'Nothing to pay. Fast them before next Ramadan.'}</span></a>`);
     return tiles.join('');
   }
   function planCard(i) {
@@ -1577,6 +1599,13 @@
           <span class="pacts"><button class="icon-btn" data-action="swap-item" data-id="${esc(i.id)}" aria-label="Swap for another campaign" title="Swap for another campaign">↻</button>
           <button class="icon-btn" data-action="remove-item" data-id="${esc(i.id)}" aria-label="Remove" title="Remove">✕</button></span></div>
       </div></article>`;
+  }
+  // Kaffarah tile wording, by school. Hanafi: one Kaffarah covers several days broken in the same Ramadan.
+  function kaffLine(fa) {
+    const broken = fa.results.filter((r) => r.reason === 'ateDeliberately' || r.reason === 'intercourse').reduce((t, r) => t + r.days, 0);
+    if (fa.kaffarahDays > 1) return `Fast 60 days in a row, once for each of the ${fa.kaffarahDays} days broken. Hanafi scholars say once covers them all.`;
+    if (broken > 1 && fa.kaffarahDays === 1) return `Fast 60 days in a row, once. In the Hanafi school one Kaffarah covers all ${broken} days.`;
+    return 'Fast 60 days in a row.';
   }
   function renderPlan() {
     const el = $('#plan-body');
