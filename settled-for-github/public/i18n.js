@@ -339,6 +339,7 @@
     'Where you’ll be': ['أين ستكون', 'آپ کہاں ہوں گے', 'Où vous serez', 'Nerede olacaksınız'],
     'Use my location': ['استخدم موقعي', 'میرا مقام استعمال کریں', 'Utiliser ma position', 'Konumumu kullan'],
     'on this phone’s clock.': ['بحسب ساعة هذا الهاتف.', 'اس فون کی گھڑی کے مطابق۔', 'à l’heure de ce téléphone.', 'bu telefonun saatine göre.'],
+    'local time.': ['بالتوقيت المحلي.', 'مقامی وقت کے مطابق۔', 'heure locale.', 'yerel saatle.'],
     'Add reminders to my calendar': ['أضف التذكيرات إلى تقويمي', 'یاد دہانیاں کیلنڈر میں ڈالیں', 'Ajouter les rappels à mon agenda', 'Hatırlatmaları takvimime ekle'],
     'Each night: tap Give, give on LaunchGood, then come back and tap Done. One or two gifts a night.': ['كل ليلة: اضغط «تبرّع»، وتبرّع على LaunchGood، ثم عُد واضغط «تم». عطاء أو اثنان كل ليلة.', 'ہر رات: «عطیہ دیں» دبائیں، LaunchGood پر عطیہ دیں، پھر واپس آ کر «ہو گیا» دبائیں۔ ہر رات ایک یا دو عطیات۔', 'Chaque nuit : touchez Donner, donnez sur LaunchGood, puis revenez et touchez Fait. Un ou deux dons par nuit.', 'Her gece: Bağış yap’a dokunun, LaunchGood’da bağış yapın, sonra dönüp Tamam’a dokunun. Gecede bir iki bağış.'],
     'Odd night ★': ['ليلة وتر ★', 'طاق رات ★', 'Nuit impaire ★', 'Tek gece ★'],

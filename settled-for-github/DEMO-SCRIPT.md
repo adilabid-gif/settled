@@ -7,6 +7,15 @@ Tell one person's story from start to finish on the live app. Record at 1280×80
 - Open the live site 2 minutes early. The free server sleeps and takes about a minute to wake.
 - Click **Clear my data** (footer, tap twice) for a fresh start.
 - Copy Aisha's sentence (below) so you can paste it if the mic mishears. Speaking works in Chrome, Edge and Safari.
+- Zoom the browser to 125% so the numbers read on video. Hide the bookmarks bar.
+- Do one dry run with a stopwatch. Aim for 3:40, so you have 20 seconds to spare.
+
+**Lessons from take 1 (4:12, over the limit)**
+- Don't type the sentence by hand (that took 45 s). Speak it, or paste it.
+- Don't tap **Start again** once Ada has heard you. Fix a fact with its ✕ instead.
+- Say the household size and school out loud, or Fitr is for 1 person and the school is "not sure".
+- Don't hover over every tile or scroll the whole nights list. Show one tile, one night.
+- Show what makes Ada different: speaking, Hanafi Kaffarah, a language switch, the Settled screen.
 
 ---
 
@@ -35,7 +44,10 @@ Tell one person's story from start to finish on the live app. Record at 1280×80
 - Done screen: a tick per obligation, turning green as she gives. "All settled. Alhamdulillah."
 - Family link (on Done): "She's paying Fitr for her parents too. One link: *Your Fitr for 6 is ready*. No app, no account."
 
-## 3:20–3:50 · Why it matters
+## 3:20–3:35 · Five languages
+- Header picker → **العربية**. "Ada speaks Arabic, Urdu, French and Turkish too, right to left where it should be." Switch back to English.
+
+## 3:35–3:50 · Why it matters
 - "Zakat combined with Fitr, Fidya and Kaffarah, in one place, in plain words. Scholarly differences are shown, not hidden: for example, Hanafi scholars count one Kaffarah for several broken fasts. And every gift goes to a verified campaign on LaunchGood."
 - "Ada: what is due, given on time."
 

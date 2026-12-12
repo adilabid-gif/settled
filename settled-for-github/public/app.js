@@ -1178,13 +1178,13 @@
   // ---------- Maghrib reminders ----------
   // Sunset is worked out on the phone (NOAA method), so no keys or paid service are needed.
   const CITIES = {
-    karachi: ['Karachi', 24.86, 67.01], lahore: ['Lahore', 31.55, 74.34], islamabad: ['Islamabad', 33.68, 73.05],
-    london: ['London', 51.51, -0.13], birmingham: ['Birmingham', 52.49, -1.89], manchester: ['Manchester', 53.48, -2.24],
-    paris: ['Paris', 48.86, 2.35], berlin: ['Berlin', 52.52, 13.40], amsterdam: ['Amsterdam', 52.37, 4.90],
-    newyork: ['New York', 40.71, -74.01], chicago: ['Chicago', 41.88, -87.63], houston: ['Houston', 29.76, -95.37],
-    losangeles: ['Los Angeles', 34.05, -118.24], toronto: ['Toronto', 43.65, -79.38], dubai: ['Dubai', 25.20, 55.27],
-    riyadh: ['Riyadh', 24.71, 46.68], cairo: ['Cairo', 30.04, 31.24], istanbul: ['Istanbul', 41.01, 28.98],
-    kualalumpur: ['Kuala Lumpur', 3.14, 101.69], jakarta: ['Jakarta', -6.21, 106.85], sydney: ['Sydney', -33.87, 151.21],
+    karachi: ['Karachi', 24.86, 67.01, 'Asia/Karachi'], lahore: ['Lahore', 31.55, 74.34, 'Asia/Karachi'], islamabad: ['Islamabad', 33.68, 73.05, 'Asia/Karachi'],
+    london: ['London', 51.51, -0.13, 'Europe/London'], birmingham: ['Birmingham', 52.49, -1.89, 'Europe/London'], manchester: ['Manchester', 53.48, -2.24, 'Europe/London'],
+    paris: ['Paris', 48.86, 2.35, 'Europe/Paris'], berlin: ['Berlin', 52.52, 13.40, 'Europe/Berlin'], amsterdam: ['Amsterdam', 52.37, 4.90, 'Europe/Amsterdam'],
+    newyork: ['New York', 40.71, -74.01, 'America/New_York'], chicago: ['Chicago', 41.88, -87.63, 'America/Chicago'], houston: ['Houston', 29.76, -95.37, 'America/Chicago'],
+    losangeles: ['Los Angeles', 34.05, -118.24, 'America/Los_Angeles'], toronto: ['Toronto', 43.65, -79.38, 'America/Toronto'], dubai: ['Dubai', 25.20, 55.27, 'Asia/Dubai'],
+    riyadh: ['Riyadh', 24.71, 46.68, 'Asia/Riyadh'], cairo: ['Cairo', 30.04, 31.24, 'Africa/Cairo'], istanbul: ['Istanbul', 41.01, 28.98, 'Europe/Istanbul'],
+    kualalumpur: ['Kuala Lumpur', 3.14, 101.69, 'Asia/Kuala_Lumpur'], jakarta: ['Jakarta', -6.21, 106.85, 'Asia/Jakarta'], sydney: ['Sydney', -33.87, 151.21, 'Australia/Sydney'],
   };
   const DEFAULT_CITY = { PKR: 'karachi', GBP: 'london', EUR: 'paris', USD: 'newyork' };
   function place() {
@@ -1194,7 +1194,7 @@
       if (Number.isFinite(lat) && Number.isFinite(lng)) return { name: 'My location', lat, lng };
     }
     const key = CITIES[p] ? p : DEFAULT_CITY[cur()];
-    return { key, name: CITIES[key][0], lat: CITIES[key][1], lng: CITIES[key][2] };
+    return { key, name: CITIES[key][0], lat: CITIES[key][1], lng: CITIES[key][2], tz: CITIES[key][3] };
   }
   function placeOptions() {
     const p = place();
@@ -1242,8 +1242,9 @@
     if (!m) return '';
     const p = place();
     // Show the time in the city's own clock, worked out from its longitude only when it isn't the phone's own place.
-    const t = m.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', hour12: false });
-    return `<p class="muted small">Night ${first} (${esc(dayLabel(d))}): Maghrib in ${esc(p.name)} is about <b>${t}</b> on this phone’s clock.</p>`;
+    const o = { hour: '2-digit', minute: '2-digit', hour12: false };
+    let t; try { t = m.toLocaleTimeString(loc(), p.tz ? Object.assign({ timeZone: p.tz }, o) : o); } catch (e) { t = m.toLocaleTimeString(loc(), o); }
+    return `<p class="muted small">Night ${first} (${esc(dayLabel(d))}): Maghrib in ${esc(p.name)} is about <b>${t}</b> local time.</p>`;
   }
 
   // ---------- Zakat al-Fitr guard ----------

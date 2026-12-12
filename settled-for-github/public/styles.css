@@ -752,3 +752,5 @@ html[dir="rtl"] .bb .bv { direction: ltr; unicode-bidi: isolate; }
 /* quick form: optional extra wealth */
 .more-wealth .field > span .muted { display: block; font-weight: 400; }
 .more-wealth .more-grid { margin-top: 8px; }
+/* v22: bigger bar labels on wider screens, so they read in a screen recording */
+@media (min-width: 700px) { .bb .bv { font-size: 13px; line-height: 16px; } .boost-bars { min-height: 120px; } }
